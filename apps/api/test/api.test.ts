@@ -27,7 +27,7 @@ async function login(email: string, a = app) {
 const as = (h: { cookie: string }, extra: Record<string, string> = {}) => ({ headers: { ...h, ...extra } });
 
 beforeAll(async () => {
-  await db.execute(sql`drop schema if exists treoo cascade`);
+  await db.execute(sql`drop schema if exists kb cascade; drop schema if exists treoo cascade`);
   await runMigrations(DB_URL);
   await seed(db);
   app = await buildApp({ env: { ...env, UPLOAD_DIR: await mkdtemp(path.join(os.tmpdir(), 'treoo-up-')) }, db, ai: createMockAdapter() });

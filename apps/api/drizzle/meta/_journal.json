@@ -29,6 +29,13 @@
       "when": 1795427984550,
       "tag": "0003_enablers_snapshot_time_curriculum",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797962389460,
+      "tag": "0004_kb_schema",
+      "breakpoints": true
     }
   ]
 }

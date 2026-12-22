@@ -22,7 +22,7 @@ const login = async (email: string) => {
 const iso = (d: number) => { const x = new Date(); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10); };
 
 beforeAll(async () => {
-  await db.execute(sql`drop schema if exists treoo cascade`);
+  await db.execute(sql`drop schema if exists kb cascade; drop schema if exists treoo cascade`);
   await runMigrations(DB_URL);
   await seed(db);
   app = await buildApp({ env: { ...env, UPLOAD_DIR: await mkdtemp(path.join(os.tmpdir(), 'treoo-v3-')) }, db, ai: createMockAdapter() });

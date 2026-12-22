@@ -4,6 +4,6 @@ export default defineConfig({
   dialect: 'postgresql',
   schema: './src/db/schema.ts',
   out: './drizzle',
-  schemaFilter: ['treoo'],
+  schemaFilter: ['treoo', 'kb'],
   dbCredentials: { url: process.env.DATABASE_URL ?? 'postgres://treoo:treoo@localhost:5432/treoo' },
 });

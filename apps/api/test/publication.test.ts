@@ -23,7 +23,7 @@ const login=async(email:string)=>{
  return {headers:{cookie:'treoo_sid='+r.cookies.find(c=>c.name==='treoo_sid')!.value}};
 };
 beforeAll(async()=>{
- await db.execute(sql`drop schema if exists treoo cascade`);
+ await db.execute(sql`drop schema if exists kb cascade; drop schema if exists treoo cascade`);
  await runMigrations(DB_URL);
  await seed(db);
  const env=loadEnv({NODE_ENV:'test',DATABASE_URL:DB_URL,AI_MODE:'mock',LOGIN_RATE_LIMIT:'1000',UPLOAD_DIR:await mkdtemp(path.join(os.tmpdir(),'treoo-pub-'))});

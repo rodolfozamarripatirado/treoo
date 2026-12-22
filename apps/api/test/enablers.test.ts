@@ -24,7 +24,7 @@ const iso = (d: number) => { const x = new Date(); x.setUTCDate(x.getUTCDate() +
 const ROOM1 = '81000000-0000-4000-8000-000000000001';
 
 beforeAll(async () => {
-  await db.execute(sql`drop schema if exists treoo cascade`);
+  await db.execute(sql`drop schema if exists kb cascade; drop schema if exists treoo cascade`);
   await runMigrations(DB_URL);
   await seed(db);
   app = await buildApp({ env: { ...env, UPLOAD_DIR: await mkdtemp(path.join(os.tmpdir(), 'treoo-en-')) }, db, ai: createMockAdapter() });

@@ -399,3 +399,6 @@ export const room = treoo.table('room', {
   name: text('name').notNull(),
   capacity: integer('capacity'),
 }, (t) => [index('room_site_idx').on(t.academyId, t.siteId)]);
+
+// Knowledge Base content lives in schema `kb` (see kb-schema.ts).
+export * from './kb-schema.js';
