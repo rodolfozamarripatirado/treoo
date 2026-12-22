@@ -50,6 +50,8 @@ docker compose exec ollama ollama pull qwen3-vl:4b-instruct
 
 **Publicar con una URL pública de Cloudflare** (sin dominio ni token): `./deploy/publish.sh` construye, migra, carga la demo, abre un Quick Tunnel e imprime la URL `https://….trycloudflare.com`. La URL cambia si se recrea el túnel.
 
+Guía completa del plan gratuito de Cloudflare (Docker Compose, Quick Tunnel, túnel con nombre si hay dominio y `AI_MODE=mock`): [`docs/DEPLOY-CLOUDFLARE.md`](docs/DEPLOY-CLOUDFLARE.md).
+
 Si Ollama ya corre fuera de compose, apunta `OLLAMA_URL` a él y no actives el perfil `ai`. Para publicarla con Cloudflare Quick Tunnel: `cloudflared tunnel --url http://localhost:3000`. Con HTTPS, la cookie se marca como `Secure` automáticamente.
 
 **Cuentas de demo** (contraseña `Treoo-demo-2026`):
