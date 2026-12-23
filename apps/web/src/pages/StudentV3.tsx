@@ -80,27 +80,41 @@ export function ReviewMistakes() {
   );
 }
 
+interface Material { id: string; title: string; source: string | null; text: string | null; hasOriginal: boolean; isImage: boolean; sessionId: string | null; scheduledOn: string | null; topic: string | null; groupName: string }
+
+/** One worksheet: read it here, or keep the original file. */
+function Worksheet({ m }: { m: Material }) {
+  const [open, setOpen] = useState(false);
+  const original = `/api/portal/materials/${m.id}/original`;
+  const readable = !!m.text || (m.hasOriginal && m.isImage);
+  return (
+    <article className="sheet stack">
+      <div><strong>{m.title}</strong><div className="muted small">{[m.topic ?? m.groupName, m.scheduledOn && fmtDate(m.scheduledOn), m.source].filter(Boolean).join(', ')}</div></div>
+      <div className="sheet-actions">
+        {readable && <button className="btn primary" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Close' : 'Open'}<span className="sr-only"> {m.title}</span></button>}
+        {m.hasOriginal && <a className="btn" href={original} download={m.title}>Download<span className="sr-only"> {m.title}</span></a>}
+      </div>
+      {open && m.hasOriginal && m.isImage && <img src={original} alt={`Original of ${m.title}`} style={{ maxWidth: '100%', borderRadius: 8, border: '1px solid var(--rule)' }} />}
+      {open && m.text && <div className="source-text">{m.text}</div>}
+    </article>
+  );
+}
+
 export function Library() {
-  const { data, error } = useLoad(() => api<{ id: string; title: string; source: string | null; text: string | null; hasOriginal: boolean; isImage: boolean; sessionId: string; scheduledOn: string; topic: string | null; groupName: string }[]>('/portal/library'), []);
-  const [open, setOpen] = useState<string | null>(null);
+  const { data, error } = useLoad(() => api<Material[]>('/portal/library'), []);
   if (error) return <ErrorNote msg={error} />;
   if (!data) return <Loading />;
-  if (!data.length) return <div className="empty"><p>No material shared yet. Worksheets your teacher shares with a class appear here.</p></div>;
-  return (
-    <div className="stack">
-      {data.map((m) => (
-        <article key={m.id} className="sheet stack">
-          <div className="row" style={{ justifyContent: 'space-between' }}><div><strong>{m.title}</strong><div className="muted small">{[m.topic, fmtDate(m.scheduledOn), m.source].filter(Boolean).join(', ')}</div></div>
-            <button className="btn quiet" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>{open === m.id ? 'Close' : 'Open'}</button></div>
-          {open === m.id && (<>
-            {m.hasOriginal && !m.isImage && <a className="btn" href={`/api/portal/materials/${m.id}/original`} download={m.title}>Download the original</a>}
-            {m.hasOriginal && m.isImage && <img src={`/api/portal/materials/${m.id}/original`} alt={`Original of ${m.title}`} style={{ maxWidth: '100%', borderRadius: 8, border: '1px solid var(--rule)' }} />}
-            {m.text && <div className="source-text">{m.text}</div>}
-          </>)}
-        </article>
-      ))}
-    </div>
-  );
+  if (!data.length) return <div className="empty"><p>No worksheets yet. When your teacher shares one, it appears here.</p></div>;
+  return <div className="stack">{data.map((m) => <Worksheet key={`${m.id}-${m.sessionId ?? m.groupName}`} m={m} />)}</div>;
+}
+
+/** The worksheets of one class, on the page of that class. */
+export function ClassWorksheets({ sessionId }: { sessionId: string }) {
+  const { data, error } = useLoad(() => api<Material[]>('/portal/library'), [sessionId]);
+  if (error) return <ErrorNote msg={error} />;
+  const mine = (data ?? []).filter((m) => m.sessionId === sessionId);
+  if (!mine.length) return null;
+  return <section className="stack" style={{ marginBottom: 16 }}><h2 style={{ margin: 0 }}>{mine.length === 1 ? 'Worksheet' : 'Worksheets'}</h2>{mine.map((m) => <Worksheet key={m.id} m={m} />)}</section>;
 }
 
 export function GoalsAndAssessments() {
@@ -109,7 +123,7 @@ export function GoalsAndAssessments() {
   const [text, setText] = useState(''); const [date, setDate] = useState('');
   return (
     <>
-      <details className="sheet more"><summary className="summary-head">My goals</summary><div className="stack">
+      <details className="sheet more"><summary className="summary-head">My personal goals</summary><div className="stack">
         {(goals.data ?? []).map((g) => (
           <div key={g.id} className="row" style={{ justifyContent: 'space-between' }}>
             <label className="check"><input type="checkbox" checked={!!g.doneAt} onChange={async () => { await api(`/portal/goals/${g.id}`, { method: 'PUT', body: { done: !g.doneAt } }); goals.reload(); }} />

@@ -4,7 +4,7 @@ import { api, fmtDate, type Exercise } from '../api';
 import { ErrorNote, Loading, StatusPill } from '../components/ui';
 import { useLoad } from '../session';
 import pal from '../art/treo.svg';
-import { GoalsAndAssessments, Library, ReviewMistakes } from './StudentV3';
+import { ClassWorksheets, GoalsAndAssessments, Library, ReviewMistakes } from './StudentV3';
 
 interface DiaryRow { id: string; scheduledOn: string; topic: string; groupName: string; lessonTitle: string | null; objective: string | null; level: string | null; sharedNotes: string | null; hasBoard: boolean; myAttendance: string | null }
 interface Task {
@@ -72,6 +72,7 @@ export function MyClass() {
           <ol className="did">{data.activities.map((a, i) => <li key={i}>{a.title ?? 'Activity'}</li>)}</ol>
         </section>
       )}
+      <ClassWorksheets sessionId={data.id} />
       {data.vocab.length > 0 && <section className="sheet stack" style={{ marginBottom: 16 }}><h2 style={{ margin: 0 }}>Key vocabulary</h2><div className="word-list">{data.vocab.map((w) => <div key={w.id}><strong>{w.term}</strong><div className="small">{w.meaning}</div>{w.example && <div className="muted small"><em>{w.example}</em></div>}</div>)}</div><Link className="btn" style={{ justifySelf: 'start' }} to="/me/vocab">Practise these words</Link></section>}
       {data.hasBoard && <section className="sheet" style={{ marginBottom: 16 }}><h2>Board</h2><img src={`/api/sessions/${data.id}/board`} alt="Board from class" style={{ maxWidth: '100%', borderRadius: 8 }} /></section>}
       {data.assignments.length > 0 && <section className="sheet"><h2>{data.assignments.length} {data.assignments.length === 1 ? 'task' : 'tasks'} from this class</h2>{data.assignments[0]?.dueOn && <p>Due {fmtDate(data.assignments[0].dueOn)}</p>}<Link className="btn primary wide" to="/me/tasks">Go to my tasks</Link></section>}
@@ -164,40 +165,65 @@ function TaskCard({ t, onDone }: { t: Task; onDone: () => void }) {
 }
 
 interface CoursePath { groupId: string; groupName: string; level: string | null; topics: { id: string; title: string; objective: string | null; unit: string; seen: boolean }[] }
+type GoalState = 'reached' | 'practising' | 'not_started';
+interface CourseGoals {
+  groupId: string; groupName: string; level: string | null; total: number; reached: number; practising: number; notStarted: number;
+  goals: { id: string; title: string; objective: string | null; state: GoalState; reachedOn: string | null; evidence: string | null }[];
+}
+interface Step { id: string; title: string; text: string | null; note?: string | null; state: GoalState }
 
-/** The course as a staircase: one step per topic, filled when the class has had it. */
-function Climb({ path }: { path: CoursePath }) {
-  const n = path.topics.length;
-  const seen = path.topics.filter((t) => t.seen).length;
+/** The course as a staircase: one step per goal or topic, filled from the bottom as they are done. */
+function Climb({ heading, group, list, steps }: { heading: string; group: string; list: string; steps: Step[] }) {
+  const n = steps.length;
+  const done = steps.filter((s) => s.state === 'reached').length;
   const w = 320 / n; const rise = Math.min(16, 104 / n);
   const top = (i: number) => 168 - 22 - i * rise;
-  const at = Math.max(0, seen - 1);
+  const at = Math.max(0, done - 1);
   return (
     <section className="climb">
-      <h2>{seen} of {n} topics seen in class</h2>
-      <p>{path.groupName}</p>
-      <svg viewBox="0 0 320 168" role="img" aria-label={`${seen} of ${n} topics seen in class`}>
-        {path.topics.map((t, i) => <rect key={t.id} className={i < seen ? 'on' : ''} x={i * w + 1} y={top(i)} width={w - 2} height={168 - top(i) + 8} rx={Math.min(6, w / 4)} />)}
+      <h2>{heading}</h2>
+      <p>{group}</p>
+      <svg viewBox="0 0 320 168" role="img" aria-label={heading}>
+        {steps.map((s, i) => <rect key={s.id} className={i < done ? 'on' : ''} x={i * w + 1} y={top(i)} width={w - 2} height={168 - top(i) + 8} rx={Math.min(6, w / 4)} />)}
         <image href={pal} x={Math.min(320 - 52, Math.max(-4, at * w + w / 2 - 26))} y={top(at) - 35} width="52" height="38" />
       </svg>
-      <details><summary>See the topics</summary>
-        <ul>{path.topics.map((t) => <li key={t.id} className={t.seen ? 'seen' : ''}><strong>{t.title}{t.seen && <span className="sr-only"> (seen)</span>}</strong>{t.objective && <span>{t.objective}</span>}</li>)}</ul>
+      <details><summary>{list}</summary>
+        <ul>{steps.map((s) => <li key={s.id} className={s.state}><strong>{s.title}{s.state === 'reached' && <span className="sr-only"> (done)</span>}</strong>{s.text && <span>{s.text}</span>}{s.note && <span className="note">{s.note}</span>}</li>)}</ul>
       </details>
     </section>
   );
 }
 
+const goalNote = (g: CourseGoals['goals'][number]) => g.state === 'reached'
+  ? [g.reachedOn && `Reached ${fmtDate(g.reachedOn)}`, g.evidence].filter(Boolean).join('. ')
+  : g.state === 'practising' ? 'You’re practising this' : null;
+
+/** Goals the teacher has confirmed, or the topics seen in class when the course has no goals yet. */
+function CourseClimb({ path, course }: { path?: CoursePath; course?: CourseGoals }) {
+  if (course && course.total > 0) {
+    return <Climb heading={`${course.reached} of ${course.total} goals reached`} group={course.groupName} list="See the goals"
+      steps={course.goals.map((g) => ({ id: g.id, title: g.title, text: g.objective, note: goalNote(g), state: g.state }))} />;
+  }
+  if (!path?.topics.length) return null;
+  return <Climb heading={`${path.topics.filter((t) => t.seen).length} of ${path.topics.length} topics seen in class`} group={path.groupName} list="See the topics"
+    steps={path.topics.map((t) => ({ id: t.id, title: t.title, text: t.objective, state: t.seen ? 'reached' : 'not_started' }))} />;
+}
+
 export function MyProgress() {
   const { data, error } = useLoad(() => api<{ attendance: Record<string, number>; topics: { topic: string; tasks: number; pct: number | null }[] }>('/portal/progress'), []);
   const path = useLoad(() => api<CoursePath[]>('/portal/path'), []);
-  if (error) return <ErrorNote msg={error} />;
-  if (!data || !path.data) return path.error ? <ErrorNote msg={path.error} /> : <Loading />;
+  const outcomes = useLoad(() => api<{ courses: CourseGoals[] }>('/portal/outcomes'), []);
+  const failed = error ?? path.error ?? outcomes.error;
+  if (failed) return <ErrorNote msg={failed} />;
+  if (!data || !path.data || !outcomes.data) return <Loading />;
+  const courses = outcomes.data.courses;
+  const groupIds = [...new Set([...path.data.map((p) => p.groupId), ...courses.map((c) => c.groupId)])];
   const attended = (data.attendance.present ?? 0) + (data.attendance.late ?? 0);
   const counted = attended + (data.attendance.absent ?? 0);
   return (
     <>
       <h1>Progress</h1>
-      {path.data.filter((p) => p.topics.length > 0).map((p) => <Climb key={p.groupId} path={p} />)}
+      {groupIds.map((id) => <CourseClimb key={id} path={path.data?.find((p) => p.groupId === id)} course={courses.find((c) => c.groupId === id)} />)}
       <section className="fact"><b>{counted ? `${attended} of ${counted}` : 'No classes yet'}</b><span>{counted ? 'classes attended' : 'Your attendance will show here.'}{data.attendance.late ? `, ${data.attendance.late} late` : ''}</span></section>
       <h2>Your results by topic</h2>
       {data.topics.length === 0 ? <div className="empty"><p>Answer a task to see your first result.</p><Link className="btn primary" to="/me/tasks">Go to tasks</Link></div> : (
