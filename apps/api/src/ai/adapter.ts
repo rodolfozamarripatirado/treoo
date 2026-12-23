@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { placeAnswer, setsFor } from './practice-bank.js';
 import { classPlanJsonSchema, classPlanPrompt, mockClassPlan, readClassPlan, type ClassPlanReply, type ClassPlanRequest } from './class-plan.js';
 import type { AiTask } from './teacher-tasks.js';
 import type { Env } from '../env.js';
@@ -684,37 +685,40 @@ export function createOpenRouterAdapter(env: Env, fetchImpl: typeof fetch = fetc
 
 // ---------------- Mock (simulated) ----------------
 
-const MOCK_CONTEXTS = [
-  'at school', 'at work', 'while travelling', 'with friends', 'at home', 'in the city', 'online', 'at the weekend', 'in class', 'on holiday',
-  'at university', 'in the evening', 'in the morning', 'after lunch', 'in a café', 'on the phone', 'at the airport', 'in a meeting', 'at the gym', 'in a shop',
-] as const;
-const MOCK_B1_FRAMES = [
-  'I {{practise}} TOPIC every day.', 'She {{is practising}} TOPIC right now.', 'They {{studied}} TOPIC yesterday evening.', 'We {{have learned}} TOPIC for two years.',
-  'He {{will revise}} TOPIC before the test.', 'My teacher {{recommends}} studying TOPIC in pairs.', 'I {{am getting}} better at TOPIC.', 'Have you ever {{thought}} about TOPIC?',
-  'She {{has never tried}} TOPIC before.', 'We {{were talking}} about TOPIC when you called.', 'If I {{had}} more time, I would focus on TOPIC.', 'You {{should review}} TOPIC every week.',
-  'The students {{enjoy}} learning TOPIC together.', 'I {{didn\'t understand}} TOPIC at first.', 'She {{is going to study}} TOPIC next term.', 'They {{had already finished}} TOPIC before lunch.',
-  'We {{are discussing}} TOPIC in class this week.', 'He {{wants}} to improve his TOPIC.', 'I {{have been studying}} TOPIC all morning.', 'You {{will understand}} TOPIC better after this exercise.',
-] as const;
-const MOCK_B2_FRAMES = [
-  'By the end of the course, I {{will have mastered}} the basics of TOPIC and I {{will feel}} more confident.', 'If I {{had started}} earlier, I would be more confident with TOPIC.', 'She talks about TOPIC as if she {{had been}} an expert for years.',
-  'The teacher suggested that we {{should practise|practise}} TOPIC in pairs.', 'Not only {{did she pass}} the test, but she also helped others with TOPIC.', 'I wish I {{had paid}} more attention when we first studied TOPIC.',
-  'It is essential that every student {{be}} familiar with TOPIC.', 'Hardly {{had I finished}} the first task when the bell rang.', 'The more you {{practise}} TOPIC, the easier it becomes.',
-  'He is said {{to have studied}} TOPIC abroad.', 'Unless you {{review}} TOPIC regularly, you will forget it.', 'It was the first time I {{had ever taught}} TOPIC to beginners.',
-  'Despite {{having studied}} TOPIC for months, she still felt nervous.', 'The report, {{which was published}} last week, focuses on TOPIC.', 'Had we known about the exam, we {{would have revised}} TOPIC sooner.',
-  'I would rather you {{didn\'t mention}} TOPIC in front of the class.', 'By next year, she {{will have been teaching}} TOPIC for a decade.', 'Only after the lesson {{did I realise}} how much I had missed about TOPIC.',
-  'We are looking forward to {{hearing}} your thoughts on TOPIC.', 'Whatever {{happens}}, I will keep studying TOPIC.',
+/** Skill, text with its gap, why. */
+const MOCK_B2_GAPS = [
+  ['Conditionals', 'If I {{had known|\'d known}} you were coming, I would have cooked something. (know)', 'For an imaginary past, use if and the past perfect.'],
+  ['Inversion', 'Not only {{did she pass}} the exam, but she also got the best mark. (she / pass)', 'After Not only at the start, put the auxiliary before the subject.'],
+  ['Reported speech', 'He told me that he {{had lost|\'d lost}} his keys the day before. (lose)', 'In reported speech, the past simple moves back to the past perfect.'],
+  ['Relative clauses', 'The woman {{whose}} car was stolen has called the police.', 'Use whose for something that belongs to a person.'],
+  ['Future perfect', 'By the end of June, I {{will have finished|\'ll have finished}} the course. (finish)', 'Use the future perfect for something complete before a moment in the future.'],
+  ['Subjunctive', 'I wish I {{hadn\'t eaten|had not eaten}} so much last night. (not eat)', 'Use wish and the past perfect for something you regret.'],
+  ['Passive', 'The bridge {{was built}} in 1920. (build)', 'The bridge receives the action, so use the passive in the past.'],
+  ['Verb patterns', 'She suggested {{going}} to the cinema. (go)', 'After suggest, use the -ing form.'],
+  ['Conditionals', 'If he {{had left}} earlier, he {{wouldn\'t have missed|would not have missed}} the plane. (leave, not miss)', 'For an imaginary past, use if and the past perfect, then would have.'],
+  ['Conditionals', 'Unless you {{leave}} now, you will miss the train. (leave)', 'After unless, use the present to talk about the future.'],
+  ['Inversion', 'Hardly {{had I sat}} down when the phone rang. (I / sit)', 'After Hardly at the start, put had before the subject.'],
+  ['Reported speech', 'She asked me where I {{lived}}. (live)', 'Reported questions keep the order of a statement and move back one tense.'],
+  ['Relative clauses', 'That is the restaurant {{where}} we first met.', 'Use where for a place in which something happens.'],
+  ['Future perfect', 'This time tomorrow we {{will be flying|\'ll be flying}} over the Atlantic. (fly)', 'Use the future continuous for an action in progress at a future moment.'],
+  ['Subjunctive', 'It’s time we {{went}} home. It’s very late. (go)', 'After It’s time we, use the past simple to talk about now.'],
+  ['Passive', 'My bike {{is being repaired}} at the moment, so I am walking to work. (repair)', 'It is happening now, so use the present continuous passive.'],
+  ['Verb patterns', 'I am not used to {{getting}} up so early. (get)', 'After be used to, use the -ing form.'],
+  ['Conditionals', 'If she had taken the job, she {{would be living|would live|\'d be living|\'d live}} in Paris now. (live)', 'The condition is in the past and the result is now, so use would.'],
+  ['Linking ideas', '{{Despite}} the rain, we had a great day. (One word that means the same as in spite of.)', 'Use despite before a noun.'],
+  ['Reported speech', 'The teacher told us {{not to use}} our phones. (not use)', 'Report an order with told, the person and to or not to.'],
 ] as const;
 const MOCK_C1_PROMPTS = [
-  'Rewrite this idea in a more formal way: "I think TOPIC is really important for my career."', 'Write one complete sentence about TOPIC using a conditional structure.',
+  'Rewrite this idea in a more formal way: "I think this course is really good for my career."', 'Write one complete sentence about TOPIC using a conditional structure.',
   'Describe a situation where TOPIC caused a problem for you. Use the past perfect at least once.', 'Write one sentence about TOPIC that begins with "Not only…".',
-  'Combine these ideas into one sentence using a relative clause: TOPIC is useful. It helps people communicate.',
+  'Combine these ideas into one sentence using a relative clause: "I have a neighbour. Her son is an actor."',
   'Write a short recommendation (one or two sentences) that includes TOPIC and the structure "it would be advisable to…".',
-  'Express this idea more politely: "You must learn TOPIC before you travel."', 'Write one sentence about TOPIC using "despite" or "although".',
+  'Express this idea more politely: "You must send me the form today."', 'Write one sentence about TOPIC using "despite" or "although".',
   'Explain in one sentence why TOPIC matters at work. Use a passive structure.', 'Write a sentence about TOPIC that contains a modal of deduction (must, might or can\'t).',
-  'Rewrite this sentence using inversion: "I had never thought about TOPIC until this lesson."', 'Write a sentence that links two ideas about TOPIC with "whereas".',
+  'Rewrite this sentence using inversion: "I had never seen such a beautiful place." Begin with "Never".', 'Write a sentence that links two ideas about TOPIC with "whereas".',
   'Give one piece of advice about TOPIC using "had better" or "ought to".', 'Write a sentence about TOPIC using a gerund as the subject.',
   'Complete this sentence in a natural way: "What surprised me most about TOPIC was…"', 'Write one sentence that summarises the main benefit of TOPIC using "the more…, the more…".',
-  'Rewrite this question in reported speech: "How can I improve my TOPIC?"', 'Write a sentence about TOPIC using "provided that" or "as long as".',
+  'Rewrite this question in reported speech: "How can I improve my English?" Begin with "She asked".', 'Write a sentence about TOPIC using "provided that" or "as long as".',
   'Describe a future goal related to TOPIC in one sentence using the future perfect.', 'Write one sentence about TOPIC with a participle clause ("Having…" or "Having been…").',
 ] as const;
 const MOCK_C2_PROMPTS = [
@@ -738,8 +742,15 @@ const MOCK_C2_PROMPTS = [
   'Write two complete sentences about TOPIC that use ellipsis or substitution to avoid repetition.',
   'Write a two-sentence summary of a talk about TOPIC using reported speech and an advanced adverb.',
 ] as const;
-const MOCK_B1_SKILLS = ['Present simple', 'Present continuous', 'Past simple', 'Present perfect', 'Future forms', 'Modals'] as const;
-const MOCK_B2_SKILLS = ['Conditionals', 'Inversion', 'Subjunctive', 'Relative clauses', 'Future perfect', 'Reported speech'] as const;
+/** Model answers for the written tasks that have a clear one. The others are open, so none is shown. */
+const MOCK_MODEL_ANSWERS: Record<string, string> = {
+  [MOCK_C1_PROMPTS[0]]: 'I am convinced that this course will be highly beneficial to my career.',
+  [MOCK_C1_PROMPTS[4]]: 'I have a neighbour whose son is an actor.',
+  [MOCK_C1_PROMPTS[6]]: 'Would you mind sending me the form today, please?',
+  [MOCK_C1_PROMPTS[10]]: 'Never had I seen such a beautiful place.',
+  [MOCK_C1_PROMPTS[16]]: 'She asked how she could improve her English.',
+  [MOCK_C2_PROMPTS[0]]: 'Not only does it save time, but it also makes the work easier. Rarely have I seen such a simple idea work so well.',
+};
 const MOCK_SHORT_SKILLS = ['Formal register', 'Conditionals', 'Sentence structure', 'Linking ideas', 'Range of vocabulary'] as const;
 const rotate = <T,>(arr: readonly T[], i: number): T => arr[i % arr.length]!;
 
@@ -747,33 +758,27 @@ function mockPracticeItems(r: PracticeGenerationRequest): PracticeItemDraft[] {
   const t = r.topic.trim().slice(0, 80) || 'general English';
   const start = r.offset ?? 0;
   const out: PracticeItemDraft[] = [];
+  const sets = setsFor(t);
+  const choices = sets.flatMap((b) => b.choice.map((q) => ({ skill: b.skill, q })));
+  const gaps = sets.flatMap((b) => b.gaps.map((q) => ({ skill: b.skill, q })));
   for (let n = 0; n < r.count; n++) {
     const i = start + n;
     if (r.type === 'single_choice') {
-      const ctx = rotate(MOCK_CONTEXTS, i);
-      const correct = `I often practise ${t} ${ctx}.`;
-      const wrongs = [`I often practising ${t} ${ctx}.`, `I often to practise ${t} ${ctx}.`, `I often practise ${t} ${ctx} yesterday.`];
-      const answerIndex = i % 4;
-      const options = [...wrongs];
-      options.splice(answerIndex, 0, correct);
-      out.push({
-        type: 'single_choice', cefr: r.cefr, skill: rotate(MOCK_B1_SKILLS, i),
-        prompt: `Choose the correct sentence about ${t} (${ctx}).`, options, correctAnswer: answerIndex, modelAnswer: null,
-        explanation: 'Use the present simple after "often" and the base verb: practise.',
-      });
+      const { skill, q } = rotate(choices, i);
+      const { options, correct } = placeAnswer(q, i);
+      out.push({ type: 'single_choice', cefr: r.cefr, skill, prompt: q[0], options, correctAnswer: correct, modelAnswer: null, explanation: q[4] });
+    } else if (r.type === 'gap_fill' && r.cefr === 'B1') {
+      const { skill, q } = rotate(gaps, i);
+      out.push({ type: 'gap_fill', cefr: r.cefr, skill, prompt: q[0], options: null, correctAnswer: null, modelAnswer: null, explanation: q[1] });
     } else if (r.type === 'gap_fill') {
-      const frames = r.cefr === 'B1' ? MOCK_B1_FRAMES : MOCK_B2_FRAMES;
-      const skills = r.cefr === 'B1' ? MOCK_B1_SKILLS : MOCK_B2_SKILLS;
-      out.push({
-        type: 'gap_fill', cefr: r.cefr, skill: rotate(skills, i), prompt: rotate(frames, i).replaceAll('TOPIC', t),
-        options: null, correctAnswer: null, modelAnswer: null, explanation: 'Check the verb form and the time marker in the sentence.',
-      });
+      const [skill, prompt, explanation] = rotate(MOCK_B2_GAPS, i);
+      out.push({ type: 'gap_fill', cefr: r.cefr, skill, prompt, options: null, correctAnswer: null, modelAnswer: null, explanation });
     } else {
       const prompts = r.cefr === 'C1' ? MOCK_C1_PROMPTS : MOCK_C2_PROMPTS;
       out.push({
         type: 'short_answer', cefr: r.cefr, skill: rotate(MOCK_SHORT_SKILLS, i), prompt: rotate(prompts, i).replaceAll('TOPIC', t),
-        options: null, correctAnswer: null, modelAnswer: `Example: A confident command of ${t} is essential for clear communication.`,
-        explanation: 'Compare your sentence with the example. Check grammar, range and linking words.',
+        options: null, correctAnswer: null, modelAnswer: MOCK_MODEL_ANSWERS[rotate(prompts, i)] ?? null,
+        explanation: 'Check that you used the structure the question asks for.',
       });
     }
   }

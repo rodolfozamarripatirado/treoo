@@ -136,7 +136,8 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
             if (got >= stage.count) break;
             const item = toGenerated(raw, stage, position, topic);
             if (!item) continue;
-            const key = (item.type === 'gap_fill' ? maskPrompt(item.prompt) : item.prompt).toLowerCase();
+            // Many good questions share the same wording ("Which sentence is correct?"), so their options count too.
+            const key = [item.type === 'gap_fill' ? maskPrompt(item.prompt) : item.prompt, ...(item.options ?? [])].join('|').toLowerCase();
             if (seen.has(key)) continue;
             seen.add(key);
             rows.push(item);

@@ -34,8 +34,8 @@ export const studentHomeRoutes: FastifyPluginAsync = async (app) => {
     const tz = await academyTimeZone(db, c.academyId);
     const today = localToday(tz);
     const next = (await myClasses(c, today)).map((s) => ({ s, moment: classMoment(s, tz) }))
-      // A class without times has no end, so it stops being "now" once the teacher marks it as taught.
-      .find(({ s, moment }) => moment !== 'over' && !(s.status === 'delivered' && !s.endTime));
+      // Once the teacher closes the class it is finished, even if its hour has not ended.
+      .find(({ s, moment }) => moment !== 'over' && s.status !== 'delivered');
     const tasks = await db.execute<{ n: number }>(sql`
       select count(*)::int as n from treoo.assignment a
       join treoo.enrollment e on e.group_id = a.group_id and e.student_id = ${c.userId}

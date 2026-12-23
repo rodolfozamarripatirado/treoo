@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { useMobile, useSession } from '../session';
 import { Dialog, Logo } from './ui';
+import { TrialBox } from './TrialBox';
 
 const NAV = {
   teacher: [['/today', 'Today'], ['/prepare', 'Prepare'], ['/classes', 'Classes'], ['/groups', 'Groups'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress'], ['/feedback', 'My feedback']],
@@ -52,6 +53,7 @@ export function Shell() {
         <div className="menu">
           <div className="row" style={{ justifyContent: 'space-between' }}><strong>{me?.user.displayName}</strong><button className="btn quiet" onClick={() => setMenu(false)}>Close</button></div>
           <AcademySwitch />
+          <TrialBox role={role} />
           {MENU[role].length > 0 && <nav aria-label="More pages">{MENU[role].map(([to, label]) => <NavLink key={to} to={to} onClick={() => setMenu(false)}>{label}</NavLink>)}</nav>}
           <button className="btn" onClick={signOut}>Sign out</button>
         </div>
@@ -63,6 +65,7 @@ export function Shell() {
           {(mobile ? PHONE_NAV : NAV)[role].map(([to, label]) => to ? <NavLink key={to} to={to} end={to === '/me'}>{label}</NavLink> : <span key={label} className="nav-head">{label}</span>)}
         </div>
         <div className="rail-foot">
+          {!mobile && <TrialBox role={role} />}
           <div>{me?.user.displayName}</div>
           <button onClick={signOut}>Sign out</button>
         </div>

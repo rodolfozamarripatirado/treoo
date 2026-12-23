@@ -58,15 +58,16 @@ describe('student AI practice', () => {
       expect(part, stage).toHaveLength(20);
       expect(part.every((i: { cefr: string; type: string }) => i.cefr === expected[n]!.cefr && i.type === expected[n]!.type), stage).toBe(true);
     });
-    // Questions stay on the requested topic and never leak the key before answering.
+    // The set opens with the requested topic and never leaks the key before answering.
     const gaps = detail.items.filter((i: { stage: string }) => i.stage === 'b1_gaps');
-    expect(gaps.every((i: { prompt: string }) => i.prompt.includes('conditionals') && i.prompt.includes('_____') && !i.prompt.includes('{{'))).toBe(true);
+    expect(gaps.slice(0, 4).every((i: { skill: string }) => ['Conditionals', 'Work'].includes(i.skill))).toBe(true);
+    expect(gaps.every((i: { prompt: string }) => i.prompt.includes('_____') && !i.prompt.includes('{{'))).toBe(true);
     const first = detail.items[0];
-    expect(first.options).toHaveLength(4);
+    expect(first.options).toHaveLength(3);
     expect(first.correctAnswer).toBeUndefined();
     expect(detail.items[80].modelAnswer).toBeUndefined();
-    // Prompts are unique inside the set.
-    expect(new Set(detail.items.map((i: { prompt: string }) => i.prompt)).size).toBe(100);
+    // No question is repeated inside the set.
+    expect(new Set(detail.items.map((i: { prompt: string; options?: string[] }) => [i.prompt, ...(i.options ?? [])].join('|'))).size).toBe(100);
 
     const list = (await app.inject({ url: '/api/portal/practice', headers: sam.headers })).json();
     expect(list.find((x: { id: string }) => x.id === s.id)).toMatchObject({ answered: 0, total: 100, status: 'active' });
@@ -81,7 +82,7 @@ describe('student AI practice', () => {
 
     const choice = rows[0]!;
     const correctIdx = choice.correctAnswer as number;
-    const wrongIdx = (correctIdx + 1) % 4;
+    const wrongIdx = (correctIdx + 1) % 3;
     const wrong = await app.inject({ method: 'POST', url: `/api/portal/practice/${s.id}/items/${choice.id}/answer`, payload: { answer: wrongIdx }, headers: lucia.headers });
     expect(wrong.statusCode).toBe(201);
     expect(wrong.json()).toMatchObject({ score: 0, correctAnswer: correctIdx });

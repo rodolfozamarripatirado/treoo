@@ -13,6 +13,8 @@ import type { Env } from './env.js';
 import { HttpError } from './lib/errors.js';
 import { Storage } from './lib/storage.js';
 import { authRoutes } from './routes/auth.js';
+import { homeworkRoutes } from './routes/homework.js';
+import { tryRoutes } from './routes/try.js';
 import { peopleRoutes } from './routes/people.js';
 import { groupRoutes } from './routes/groups.js';
 import { libraryRoutes } from './routes/library.js';
@@ -99,6 +101,8 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   });
 
   await app.register(authRoutes, { prefix: '/api/auth' });
+  await app.register(homeworkRoutes, { prefix: '/api/homework' });
+  await app.register(tryRoutes, { prefix: '/api/try' });
   await app.register(peopleRoutes, { prefix: '/api/people' });
   await app.register(groupRoutes, { prefix: '/api/groups' });
   await app.register(materialRoutes, { prefix: '/api/materials' });

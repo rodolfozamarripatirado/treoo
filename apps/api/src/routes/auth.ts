@@ -1,7 +1,7 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { COOKIE_NAME, hashToken, newToken, setSessionCookie } from '../auth/context.js';
+import { COOKIE_NAME, openSession } from '../auth/context.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { academy, appUser, authSession, membership } from '../db/schema.js';
 import { HttpError, forbidden } from '../lib/errors.js';
@@ -13,7 +13,6 @@ const getDummyHash = () => (dummyHash ??= hashPassword('treoo-dummy-password'));
 
 export const authRoutes: FastifyPluginAsync = async (app) => {
   const { db, env } = app.svc;
-  const secure = (proto: string) => env.COOKIE_SECURE === 'auto' ? proto === 'https' : env.COOKIE_SECURE === 'true';
 
   const memberships = (userId: string) => db
     .select({ academyId: membership.academyId, academyName: academy.name, role: membership.role })
@@ -33,10 +32,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     const [last] = await db.select({ academyId: authSession.academyId }).from(authSession)
       .where(and(eq(authSession.userId, user.id), sql`${authSession.academyId} is not null`)).orderBy(desc(authSession.createdAt)).limit(1);
     const start = list.find((m) => m.academyId === last?.academyId) ?? list[0];
-    const token = newToken();
-    const ttl = env.SESSION_TTL_HOURS * 3600;
-    await db.insert(authSession).values({ tokenHash: hashToken(token), userId: user.id, academyId: start?.academyId ?? null, expiresAt: new Date(Date.now() + ttl * 1000) });
-    setSessionCookie(reply, token, ttl, secure(req.protocol));
+    await openSession(db, env, req, reply, user.id, start?.academyId ?? null);
     return { ok: true };
   });
 

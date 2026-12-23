@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, today } from '../api';
 import { Roll, rollRecords, startRoll, type Att } from '../components/Roll';
 import { Treo } from '../components/Ask';
+import { SendPractice } from '../components/SendPractice';
 import { AiPill, ErrorNote, Loading } from '../components/ui';
 import { useLoad } from '../session';
 import { forgetPlace, type ClassInfo } from './Teach';
@@ -63,6 +64,7 @@ function CloseForm({ s }: { s: ClassInfo }) {
       <div className="stack">
         <Link className="btn primary wide" to={`/plan?group=${s.group.id}${nextClass ? `&class=${nextClass.id}` : ''}`}>Plan the next class</Link>
         {shared ? <p className="muted">Your students can see this class.</p> : <button className="btn wide" disabled={busy} onClick={() => run(async () => { await api(`/sessions/${s.id}/publish`, { method: 'POST' }); setShared(true); })}>Share it with students</button>}
+        <SendPractice sessionId={s.id} />
         <Link className="btn quiet wide" to="/today">Home</Link>
       </div>
     </div>

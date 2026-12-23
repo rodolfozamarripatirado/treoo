@@ -3,6 +3,7 @@ import { and, eq, gt } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Db } from '../db/client.js';
 import { appUser, authSession, membership } from '../db/schema.js';
+import type { Env } from '../env.js';
 import { HttpError, forbidden } from '../lib/errors.js';
 
 export const COOKIE_NAME = 'treoo_sid';
@@ -68,4 +69,12 @@ export function ctx(req: FastifyRequest, ...roles: Role[]): Ctx {
 
 export function setSessionCookie(reply: FastifyReply, token: string, maxAgeSec: number, secure: boolean) {
   reply.setCookie(COOKIE_NAME, token, { path: '/', httpOnly: true, sameSite: 'lax', secure, maxAge: maxAgeSec });
+}
+
+/** Signs a person in: stores the session and sends its cookie. */
+export async function openSession(db: Db, env: Env, req: FastifyRequest, reply: FastifyReply, userId: string, academyId: string | null) {
+  const token = newToken();
+  const ttl = env.SESSION_TTL_HOURS * 3600;
+  await db.insert(authSession).values({ tokenHash: hashToken(token), userId, academyId, expiresAt: new Date(Date.now() + ttl * 1000) });
+  setSessionCookie(reply, token, ttl, env.COOKIE_SECURE === 'auto' ? req.protocol === 'https' : env.COOKIE_SECURE === 'true');
 }
