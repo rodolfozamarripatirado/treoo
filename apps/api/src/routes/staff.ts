@@ -253,6 +253,9 @@ export const staffRoutes: FastifyPluginAsync = async (app) => {
     if (await run(academyId, month)) throw conflict('This month is already approved. Reopen it to make changes.');
   };
 
+  /** Someone hired later appears with nothing to pay; that is not a change. */
+  const amounts = (lines: { teacherId: string; totalCents: number }[]) => JSON.stringify(lines.filter((l) => l.totalCents).map((l) => [l.teacherId, l.totalCents]).sort());
+
   app.get('/payroll', async (req, reply) => {
     const c = ctx(req, 'admin');
     const { month, format } = parse(z.object({ month: Month, format: z.enum(['json', 'csv']).default('json') }), req.query);
@@ -273,7 +276,7 @@ export const staffRoutes: FastifyPluginAsync = async (app) => {
       month, ...shown, adjustments, status: saved ? (saved.r.paidAt ? 'paid' : 'approved') : 'open',
       approvedAt: saved?.r.approvedAt ?? null, approvedBy: saved?.approvedBy ?? null, paidAt: saved?.r.paidAt ?? null,
       /** Hours or pay changed after approval; the approved amounts stay as they were. */
-      liveTotalCents: live.totalCents, changedSince: !!saved && JSON.stringify(live.lines.map((l) => [l.teacherId, l.totalCents]).sort()) !== JSON.stringify(saved.r.lines.map((l) => [l.teacherId, l.totalCents]).sort()),
+      liveTotalCents: live.totalCents, changedSince: !!saved && amounts(live.lines) !== amounts(saved.r.lines),
     };
   });
 

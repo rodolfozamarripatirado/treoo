@@ -42,7 +42,7 @@ export function TeacherCard() {
         <div className="tc-name">
           <h1>{t.displayName}</h1>
           <p>{STATUS[p.status]}{p.hiredOn && ` since ${fmtDate(p.hiredOn, { month: 'long', year: 'numeric' })}`}{p.endedOn && `, until ${fmtDate(p.endedOn, long)}`} · {t.email}{p.phone && ` · ${p.phone}`}</p>
-          <div className="facts">{facts.length ? facts.map((x) => <span key={x}>{x}</span>) : <span>No background added yet</span>}</div>
+          <div className="tags">{facts.length ? facts.map((x) => <span key={x}>{x}</span>) : <span>No background added yet</span>}</div>
         </div>
         <div className="tc-level"><span>Teaching level</span><strong>{levelOf(t.observation)}</strong><span>{t.observations ? `${t.observation} of 5, ${count(t.observations, 'class observed', 'classes observed')}` : 'Observe a class to see it'}</span></div>
         <div className="row tc-acts"><button className="btn primary" onClick={() => setOpen('observe')}>Evaluate a class</button><button className="btn" onClick={() => setOpen('profile')}>Edit profile</button></div>
@@ -75,7 +75,7 @@ export function TeacherCard() {
           <section className="card">
             <div className="card-head"><h2>Pay</h2><button className="btn" onClick={() => setOpen('pay')}>{t.currentRate ? 'Change pay' : 'Set pay'}</button></div>
             {t.currentRate ? <p className="big-line"><strong>{money(t.currentRate.amountCents, t.currency)}</strong> {PER[t.currentRate.unit]}, before tax</p> : <p className="muted">No pay agreed yet, so payroll shows 0.</p>}
-            {t.rates.length > (t.currentRate ? 1 : 0) && <ul className="plain small muted">{t.rates.map((r) => <li key={r.id}>{money(r.amountCents, t.currency)} {PER[r.unit]} from {fmtDate(r.effectiveFrom, long)}</li>)}</ul>}
+            {t.rates.length > (t.currentRate ? 1 : 0) && <ul className="bare small muted">{t.rates.map((r) => <li key={r.id}>{money(r.amountCents, t.currency)} {PER[r.unit]} from {fmtDate(r.effectiveFrom, long)}</li>)}</ul>}
           </section>
         </div>
         <div className="stack">
@@ -128,7 +128,7 @@ function Observe({ t, onClose, onDone }: FormProps) {
       </div>
       <p className="muted small">1 = not yet, 5 = excellent</p>
       {CRITERIA.map(([k, text]) => (
-        <fieldset key={k} className="score"><legend>{text}</legend>{[1, 2, 3, 4, 5].map((n) => <label key={n}><input type="radio" name={k} checked={scores[k] === n} onChange={() => setScores({ ...scores, [k]: n })} /><span>{n}</span></label>)}</fieldset>
+        <fieldset key={k} className="rate5"><legend>{text}</legend>{[1, 2, 3, 4, 5].map((n) => <label key={n}><input type="radio" name={k} checked={scores[k] === n} onChange={() => setScores({ ...scores, [k]: n })} /><span>{n}</span></label>)}</fieldset>
       ))}
       <label className="field">What goes well<textarea value={v.strengths} onChange={(e) => setV({ ...v, strengths: e.target.value })} /></label>
       <label className="field">One next step<textarea value={v.nextSteps} onChange={(e) => setV({ ...v, nextSteps: e.target.value })} /></label>

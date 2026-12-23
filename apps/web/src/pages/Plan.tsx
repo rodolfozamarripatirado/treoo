@@ -4,7 +4,7 @@ import { api, fmtDate, saveWithRetry, today, type Group, type Lesson } from '../
 import { AskField, Treo } from '../components/Ask';
 import { AiPill, ErrorNote, Loading } from '../components/ui';
 import { CLASS_STEPS, isFiveSteps } from '../components/Steps';
-import { useLoad, useSession } from '../session';
+import { useLoad, useMyGroups, useSession } from '../session';
 import { splitNotes } from './CloseClass';
 import { classMinutes } from './TeacherHome';
 
@@ -34,7 +34,7 @@ const slot = (s: SessionRow) => [fmtDate(s.scheduledOn), s.startTime?.slice(0, 5
 export function Plan() {
   const { me } = useSession();
   const [params, setParams] = useSearchParams();
-  const groups = useLoad(() => api<Group[]>('/groups'), []);
+  const groups = useMyGroups();
   const groupId = params.get('group') ?? groups.data?.[0]?.id ?? '';
   const setGroup = (id: string) => setParams({ group: id }, { replace: true });
   if (groups.error) return <ErrorNote msg={groups.error} />;

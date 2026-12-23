@@ -34,8 +34,8 @@ export function AdminHome() {
 
   return (
     <div className="adm">
-      <section className="hello">
-        <div className="hello-top"><Pal /><div><h1>{greet()}, {first}</h1><p>{tasks.length ? `${count(tasks.length, 'thing needs', 'things need')} you.` : 'Nothing is waiting for you.'}</p></div></div>
+      <section className="adm-hello">
+        <div className="adm-hello-top"><Pal /><div><h1>{greet()}, {first}</h1><p>{tasks.length ? `${count(tasks.length, 'thing needs', 'things need')} you.` : 'Nothing is waiting for you.'}</p></div></div>
         {tasks.length > 0 && <div className="tasks">{tasks.map((x) => <Link key={x.to} to={x.to}><span><b>{x.title}</b><span>{x.why}</span></span><i>{x.go}</i></Link>)}</div>}
       </section>
 

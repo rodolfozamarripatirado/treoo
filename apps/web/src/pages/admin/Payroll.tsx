@@ -56,7 +56,7 @@ export function Payroll() {
                 {l.warnings.map((w) => <p key={w} className="warn-line">{w}</p>)}
               </div>
               <strong className="num">{money(l.totalCents, ready.currency)}</strong>
-              {ready.status === 'open' ? <button className="btn quiet" onClick={() => setAdding(l)} aria-label={`Add an amount for ${l.teacherName}`}>Add amount</button> : <span />}
+              {ready.status === 'open' ? <button className="btn quiet" onClick={() => setAdding(l)} aria-label={`Add amount for ${l.teacherName}`}>Add amount</button> : <span />}
             </article>
           ))}
         </section>

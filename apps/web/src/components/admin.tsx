@@ -46,6 +46,9 @@ export const Bar = ({ value, max = 100, label }: { value: number; max?: number; 
 /** One column per month. Every value is written, so nothing depends on hovering. */
 export function Columns({ data, what }: { data: { month: string; value: number; label: string }[]; what: string }) {
   const max = Math.max(1, ...data.map((d) => d.value));
+  const first = data.findIndex((d) => d.value); // Months before the school's first class say nothing.
+  if (first < 0) return <p className="muted">Nothing to show yet.</p>;
+  data = data.slice(first);
   return (
     <div className="columns" role="list" aria-label={what}>
       {data.map((d) => (

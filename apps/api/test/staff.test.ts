@@ -128,8 +128,11 @@ describe('teacher card, evaluation and hiring', () => {
     const p = (await call('POST', '/candidates', { name: 'Nora Quinn', email: 'nora@example.com', englishLevel: 'C2', certifications: ['CELTA'], experienceYears: 5 })).body;
     expect((await call('PUT', `/candidates/${p.id}/stage`, { stage: 'hired' })).status).toBe(400); // only through /hire
     expect((await call('POST', `/candidates/${p.id}/hire`, { hiredOn: '2026-09-01' })).status).toBe(400); // needs a password
+    const april = (await call('GET', '/payroll?month=2026-04')).body;
+    await call('POST', '/payroll/2026-04/approve', { totalCents: april.totalCents });
     const hired = await call('POST', `/candidates/${p.id}/hire`, { hiredOn: '2026-09-01', password: 'first-password-1' });
     expect(hired.status).toBe(201);
+    expect((await call('GET', '/payroll?month=2026-04')).body).toMatchObject({ status: 'approved', changedSince: false }); // a new teacher with nothing to pay
     expect((await call('POST', `/candidates/${p.id}/hire`, { hiredOn: '2026-09-01', password: 'first-password-1' })).status).toBe(409);
     expect((await call('GET', `/teachers/${hired.body.teacherId}`)).body.profile).toMatchObject({ hiredOn: '2026-09-01', englishLevel: 'C2', certifications: ['CELTA'] });
     expect((await app.inject({ url: '/api/auth/me', ...(await login('nora@example.com', 'first-password-1')) })).json().active.role).toBe('teacher');

@@ -45,10 +45,10 @@ export function TeacherAttendance() {
       <ErrorNote msg={week.error ?? pending.error} />
 
       {!!pending.data?.length && (
-        <section className="ask">
+        <section className="confirm-box">
           <h2>Were these classes taught?</h2>
           {pending.data.map((c) => (
-            <div key={c.sessionId} className="ask-row">
+            <div key={c.sessionId} className="confirm-row">
               <span><b>{c.teacherName}</b><span>{fmtDate(c.date)}, {when(c)}, {c.groupName}</span></span>
               <span className="row"><button className="btn primary" onClick={() => act(() => api(`/staff/attendance/${c.sessionId}`, { method: 'PUT', body: { status: 'present' } }), 'Confirmed')}>Yes, taught</button><button className="btn" onClick={() => setEdit(c)}>Something changed</button></span>
             </div>
@@ -67,7 +67,7 @@ export function TeacherAttendance() {
                   <div key={c.sessionId} className="cls">
                     <span className="cls-time">{when(c)}</span>
                     <span><b>{c.teacherName}</b><span className="muted">{c.groupName}{c.teacherId !== c.plannedTeacherId && `, instead of ${c.plannedTeacherName}`}{c.note && `. ${c.note}`}</span></span>
-                    <span className={`pill ${PILL[c.state]}`}>{STATE[c.state]}</span>
+                    <span className={`pill ${PILL[c.state]}`}>{c.state === 'scheduled' && d === w.today ? 'Not marked yet' : STATE[c.state]}</span>
                     <span className="num">{c.state === 'present' || c.state === 'late' ? hours(c.minutes) : ''}</span>
                     {d <= w.today && c.state !== 'cancelled' ? <button className="btn quiet" onClick={() => setEdit(c)} aria-label={`Change ${c.groupName}, ${fmtDate(c.date)}`}>Change</button> : <span />}
                   </div>

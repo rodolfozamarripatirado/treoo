@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, fmtDate, type Group } from '../api';
+import { api, fmtDate } from '../api';
 import { Treo } from '../components/Ask';
 import { AiPill, ErrorNote, Loading } from '../components/ui';
-import { useLoad } from '../session';
+import { useLoad, useMyGroups } from '../session';
 import type { Dash } from './Today';
 
 interface Waiting { id: string; studentId: string; studentName: string; groupName: string; prompt: string; type: string; answer: unknown; points: number; createdAt: string }
@@ -78,7 +78,7 @@ interface StudentRow { id: string; displayName: string; present: number; late: n
 
 /** One group at a time, with the students who may need attention first. */
 export function StudentList() {
-  const groups = useLoad(() => api<Group[]>('/groups'), []);
+  const groups = useMyGroups();
   const dash = useLoad(() => api<Dash>('/dashboard'), []);
   const [picked, setPicked] = useState('');
   const groupId = picked || groups.data?.[0]?.id || '';
