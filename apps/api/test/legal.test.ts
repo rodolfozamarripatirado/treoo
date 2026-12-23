@@ -11,6 +11,7 @@ import { runMigrations } from '../src/db/migrate.js';
 import { DEMO_PASSWORD, IDS, seed } from '../src/db/seed.js';
 import { loadEnv } from '../src/env.js';
 import { DOCUMENTS } from '../src/legal/documents.js';
+import { safeUrl } from '../src/lib/log.js';
 import { localToday } from '../src/lib/schedule.js';
 
 const DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://treoo:treoo@localhost:5432/treoo_test';
@@ -183,6 +184,9 @@ describe('students under 18', () => {
     expect((await call(live, 'POST', '/legal/guardian/copy', null, { token, id: other })).status).toBe(404);
     await db.execute(sql`update treoo.legal_guardian_link set expires_at = now() - interval '1 minute'`);
     expect((await call(live, 'POST', '/legal/guardian/open', null, { token })).status).toBe(404);
+  });
+  it('the secret of the link stays out of the server log', () => {
+    expect(safeUrl('/guardian/abc-123?x=1')).toBe('/guardian/…?x=1');
   });
   it('the link stops when the student is an adult or leaves the school', async () => {
     await age(lucia, '13to17');

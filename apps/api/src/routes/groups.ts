@@ -71,10 +71,12 @@ export const groupRoutes: FastifyPluginAsync = async (app) => {
     const c = ctx(req, 'admin', 'teacher');
     const { id } = parse(uuidParam, req.params);
     const g = await getGroup(db, c, id);
-    const students = await db.select({ id: appUser.id, displayName: appUser.displayName, email: appUser.email })
+    const canManage = c.role === 'admin' || g.teacherId === c.userId;
+    // Other teachers see that the group exists, not who is in it. Only the administrator needs the emails.
+    const students = !canManage ? [] : await db.select({ id: appUser.id, displayName: appUser.displayName, ...(c.role === 'admin' ? { email: appUser.email } : {}) })
       .from(enrollment).innerJoin(appUser, eq(appUser.id, enrollment.studentId))
       .where(and(eq(enrollment.groupId, id), eq(enrollment.academyId, c.academyId))).orderBy(asc(appUser.displayName));
-    return { ...g, students, canManage: c.role === 'admin' || g.teacherId === c.userId };
+    return { ...g, students, canManage };
   });
 
   app.post('/:id/students', async (req, reply) => {

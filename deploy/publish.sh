@@ -4,6 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# This opens the app to the whole internet with accounts whose password is public, so it has to be asked for.
+if [ "${PUBLIC_DEMO:-}" != yes ]; then echo "This makes the demo public on the internet. If that is what you want: PUBLIC_DEMO=yes ./deploy/publish.sh"; exit 1; fi
+
 if [ ! -f .env ]; then echo "Missing .env — run: cp .env.example .env and set POSTGRES_PASSWORD"; exit 1; fi
 if grep -q '^POSTGRES_PASSWORD=change-me' .env; then echo "Set a real POSTGRES_PASSWORD in .env first"; exit 1; fi
 

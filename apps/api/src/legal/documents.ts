@@ -265,7 +265,7 @@ Treoo does not make decisions about your job or your pay by itself. A person app
 What is sent to the artificial intelligence goes to the United States. OpenRouter's data processing agreement includes the standard contractual clauses and the UK Addendum. You can ask for a copy at {{operatorEmail}}.
 
 ## How long it is kept
-The school keeps your information while you work there and for {{retention}} after you leave. Pay records may have to be kept for longer: in the United Kingdom, at least 3 years from the end of the tax year. Nothing is deleted by itself: the school asks {{operator}}, and it is done by hand. Backup copies are kept for {{backups}}.
+The school keeps your information while you work there and for {{retention}} after you leave. Pay records may have to be kept for longer: in the United Kingdom, at least 3 years from the end of the tax year. These records are not deleted by themselves: the school asks {{operator}}, and it is done by hand. Backup copies are kept for {{backups}}.
 
 ## Your rights
 You can ask to see your information, get a copy, correct it, delete it, limit its use or move it. **You can object to any use that is based on legitimate interest, including evaluations.** Write to {{schoolEmail}}. The answer normally arrives within one month.
@@ -317,7 +317,7 @@ Treoo no toma por sí solo decisiones sobre tu trabajo ni tu pago. Una persona a
 Lo que se envía a la inteligencia artificial va a Estados Unidos. El acuerdo de tratamiento de datos de OpenRouter incluye las cláusulas contractuales tipo y el anexo del Reino Unido (UK Addendum). Puedes pedir una copia en {{operatorEmail}}.
 
 ## Cuánto tiempo se guarda
-La escuela guarda tu información mientras trabajas allí y durante {{retention}} después de que te vayas. Los registros de pago pueden tener que guardarse más tiempo: en el Reino Unido, al menos 3 años desde el final del año fiscal. Nada se borra solo: la escuela lo pide a {{operator}} y se hace a mano. Las copias de seguridad se guardan {{backups}}.
+La escuela guarda tu información mientras trabajas allí y durante {{retention}} después de que te vayas. Los registros de pago pueden tener que guardarse más tiempo: en el Reino Unido, al menos 3 años desde el final del año fiscal. Estos registros no se borran solos: la escuela lo pide a {{operator}} y se hace a mano. Las copias de seguridad se guardan {{backups}}.
 
 ## Tus derechos
 Puedes pedir ver tu información, recibir una copia, corregirla, borrarla, limitar su uso o llevártela. **Puedes oponerte a cualquier uso basado en el interés legítimo, incluidas las evaluaciones.** Escribe a {{schoolEmail}}. La respuesta suele llegar en un mes.
@@ -819,9 +819,12 @@ const retention: LegalDoc = {
     body: `## Periods
 - **Students' records:** while they study at the school and {{retention}} after they leave.
 - **Teachers' records:** while they work at the school and {{retention}} after they leave. Pay records, for as long as the law requires: in the United Kingdom, at least 3 years from the end of the tax year.
-- **Job candidates:** the school deletes those it does not hire when it no longer needs them.
+- **Job candidates:** the school asks for those it does not hire to be deleted when it no longer needs them.
 - **Signatures and the text signed:** while the account exists and as long as a claim about them is possible.
-- **Sessions:** they stop working after 12 hours, or when you sign out.
+- **Sessions:** they stop working after 12 hours, or when you sign out. What is left of them is deleted by itself 30 days after they expire.
+- **Invitations to a school:** deleted by themselves 30 days after they expire.
+- **Count of how much the artificial intelligence is used, with the internet address:** deleted by itself after about 30 days.
+- **Technical log of the server, with internet addresses:** the oldest part is replaced when the log reaches a fixed size, not after a number of days.
 - **Location:** it is not kept.
 - **Backup copies:** {{backups}}.
 
@@ -843,9 +846,12 @@ If the school no longer uses Treoo, write to {{operatorEmail}}.`,
     body: `## Plazos
 - **Registros de alumnos:** mientras estudian en la escuela y {{retention}} después de irse.
 - **Registros de profesores:** mientras trabajan en la escuela y {{retention}} después de irse. Los de pago, el tiempo que exija la ley: en el Reino Unido, al menos 3 años desde el final del año fiscal.
-- **Candidatos:** la escuela borra a quienes no contrata cuando ya no los necesita.
+- **Candidatos:** la escuela pide que se borre a quienes no contrata cuando ya no los necesita.
 - **Firmas y texto firmado:** mientras exista la cuenta y mientras sea posible una reclamación sobre ellos.
-- **Sesiones:** dejan de servir a las 12 horas o al cerrar la sesión.
+- **Sesiones:** dejan de servir a las 12 horas o al cerrar la sesión. Lo que queda de ellas se borra solo 30 días después de caducar.
+- **Invitaciones a una escuela:** se borran solas 30 días después de caducar.
+- **Conteo del uso de la inteligencia artificial, con la dirección de internet:** se borra solo al cabo de unos 30 días.
+- **Registro técnico del servidor, con direcciones de internet:** lo más antiguo se sustituye cuando el registro llega a un tamaño fijo, no pasado un número de días.
 - **Ubicación:** no se guarda.
 - **Copias de seguridad:** {{backups}}.
 

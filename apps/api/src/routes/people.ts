@@ -15,7 +15,7 @@ export const peopleRoutes: FastifyPluginAsync = async (app) => {
   const { db } = app.svc;
 
   app.get('/', async (req) => {
-    const c = ctx(req, 'admin', 'teacher');
+    const c = ctx(req, 'admin');
     const { role } = parse(z.object({ role: z.enum(['admin', 'teacher', 'student']).optional() }), req.query);
     return db.select({ id: appUser.id, displayName: appUser.displayName, email: appUser.email, role: membership.role })
       .from(membership).innerJoin(appUser, eq(appUser.id, membership.userId))

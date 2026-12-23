@@ -21,7 +21,7 @@ const PER_CONNECTION = 5;
 export function withBudget(ai: AiAdapter, db: Db, env: Env): AiAdapter {
   if (ai.mode === 'mock' || ai.mode === 'manual') return ai;
 
-  const spend = async () => {
+  const spend = () => db.transaction(async (tx) => {
     const u = aiUser.getStore();
     const limits = new Map([['all', env.AI_DAILY_TOTAL]]);
     if (u) {
@@ -30,15 +30,17 @@ export function withBudget(ai: AiAdapter, db: Db, env: Env): AiAdapter {
       limits.set(`connection:${u.ip}`, env.AI_DAILY_PERSON * PER_CONNECTION);
     }
     const day = sql`(now() at time zone 'utc')::date`;
-    const rows = (await db.execute<{ scope: string; calls: number }>(sql`
+    // One at a time, or questions asked together would all see the same count and pass the limit.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('treoo.ai_usage'))`);
+    const rows = (await tx.execute<{ scope: string; calls: number }>(sql`
       select scope, calls from treoo.ai_usage where day = ${day} and scope in (${sql.join([...limits.keys()].map((k) => sql`${k}`), sql`, `)})`)).rows;
     // A refused question is not counted, so nobody can use up the shared limit after reaching their own.
     if (rows.some((r) => r.calls >= limits.get(r.scope)!)) throw new AiLimitError('Today’s AI help is used up. It comes back tomorrow.');
-    if (!rows.length) await db.execute(sql`delete from treoo.ai_usage where day < ${day} - 30`);
-    await db.execute(sql`
+    if (!rows.length) await tx.execute(sql`delete from treoo.ai_usage where day < ${day} - 30`);
+    await tx.execute(sql`
       insert into treoo.ai_usage (day, scope, calls) values ${sql.join([...limits.keys()].sort().map((k) => sql`(${day}, ${k}, 1)`), sql`, `)}
       on conflict (day, scope) do update set calls = treoo.ai_usage.calls + 1`);
-  };
+  });
   const paid = <A extends unknown[], R>(fn: (...a: A) => Promise<R>) => async (...a: A): Promise<R> => { await spend(); return fn(...a); };
   return {
     mode: ai.mode,

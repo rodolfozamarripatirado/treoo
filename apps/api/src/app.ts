@@ -2,7 +2,7 @@ import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { existsSync } from 'node:fs';
 import { BlockList, isIP } from 'node:net';
 import path from 'node:path';
@@ -12,6 +12,7 @@ import { aiUser, withBudget } from './ai/budget.js';
 import { COOKIE_NAME, loadAuth } from './auth/context.js';
 import type { Db } from './db/client.js';
 import type { Env } from './env.js';
+import { safeError, safeUrl } from './lib/log.js';
 import { HttpError } from './lib/errors.js';
 import { Storage } from './lib/storage.js';
 import { authRoutes } from './routes/auth.js';
@@ -64,6 +65,8 @@ export interface Deps {
   db: Db;
   ai?: AiAdapter;
   storage?: Storage;
+  /** Where the log goes instead of the console. */
+  logStream?: { write(line: string): void };
 }
 
 export interface AppServices { env: Env; db: Db; ai: AiAdapter; storage: Storage }
@@ -75,7 +78,10 @@ declare module 'fastify' {
 export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   const { env, db } = deps;
   const app = Fastify({
-    logger: env.NODE_ENV === 'test' ? false : { level: 'info', redact: ['req.headers.cookie', 'req.headers.authorization'] },
+    logger: env.NODE_ENV === 'test' && !deps.logStream ? false : { level: 'info', redact: ['req.headers.cookie', 'req.headers.authorization'], serializers: {
+      err: safeError, req: (req: FastifyRequest) => ({ method: req.method, url: safeUrl(req.url), host: req.host, remoteAddress: req.ip }),
+    // Logging an error directly would also copy its full message next to the safe version.
+    }, hooks: { logMethod(args, method) { method.apply(this, (args[0] as unknown) instanceof Error ? [{ err: args[0] }, 'Error'] : args); } }, ...(deps.logStream ? { stream: deps.logStream } : {}) },
     bodyLimit: 2 * 1024 * 1024,
     trustProxy: trustOneProxy,
   });
@@ -103,7 +109,10 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
     if (req.auth) aiUser.run({ userId: req.auth.userId, academyId: req.auth.academyId, ip: req.ip }, done); else done();
   });
 
-  app.addHook('onSend', async (_req, reply) => {
+  app.addHook('onSend', async (req, reply) => {
+    // Answers about people are not kept by the browser or by anything in between, unless a route says so.
+    if (req.url.startsWith('/api/') && !reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
+    reply.header('permissions-policy', 'geolocation=(self), camera=(), microphone=(), payment=(), usb=()');
     reply.header('x-content-type-options', 'nosniff');
     reply.header('referrer-policy', 'same-origin');
     reply.header('x-frame-options', 'DENY');
@@ -120,6 +129,9 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
     const e = err as { statusCode?: number; code?: string; message: string };
     if (e.code === 'FST_REQ_FILE_TOO_LARGE') return reply.status(413).send({ error: { code: 'too_large', message: `Files must be smaller than ${env.MAX_UPLOAD_MB} MB.` } });
     if (e.statusCode && e.statusCode < 500) return reply.status(e.statusCode).send({ error: { code: e.code ?? 'bad_request', message: e.message } });
+    // The database refused a value, such as a day that does not exist: the request is wrong, not the server.
+    const cause = (err as { cause?: { code?: unknown } }).cause?.code;
+    if (typeof cause === 'string' && ['22P02', '22P05', '22003', '22007', '22008', '22021'].includes(cause)) return reply.status(400).send({ error: { code: 'bad_request', message: 'Some fields are not valid. Please check them and try again.' } });
     req.log.error(err);
     return reply.status(500).send({ error: { code: 'internal', message: 'Something went wrong on our side. Your last saved version is safe — please try again.' } });
   });

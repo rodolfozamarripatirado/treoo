@@ -49,7 +49,7 @@ docker compose exec ollama ollama pull qwen3:8b
 docker compose exec ollama ollama pull qwen3-vl:4b-instruct
 ```
 
-**Publicar con una URL pública de Cloudflare** (sin dominio ni token): `./deploy/publish.sh` construye, migra, carga la demo, abre un Quick Tunnel e imprime la URL `https://….trycloudflare.com`. La URL cambia si se recrea el túnel.
+**Publicar con una URL pública de Cloudflare** (sin dominio ni token): `PUBLIC_DEMO=yes ./deploy/publish.sh` construye, migra, carga la demo, abre un Quick Tunnel e imprime la URL `https://….trycloudflare.com`. La URL cambia si se recrea el túnel.
 
 Guía completa del plan gratuito de Cloudflare (Docker Compose, Quick Tunnel, túnel con nombre si hay dominio y `AI_MODE=mock`): [`docs/DEPLOY-CLOUDFLARE.md`](docs/DEPLOY-CLOUDFLARE.md).
 
@@ -103,6 +103,12 @@ apps/web   React 18 + Vite, sin librería de UI; fuentes autoalojadas (funciona 
 ```
 
 En producción un solo contenedor sirve la API y el frontend. PostgreSQL y Ollama van en servicios aparte, y los archivos se guardan en el volumen `/data`.
+
+## Documentos legales
+
+- Textos en inglés y español en `apps/api/src/legal/documents.ts`; se leen en `/legal` y cada persona firma los suyos en `/documents`. Son **borradores pendientes de revisión por un abogado**.
+- Los datos de la empresa van en las variables `LEGAL_*` de `.env.example`. Con alguna vacía, o sin `LEGAL_IN_FORCE=true`, siguen siendo borradores y firmar es voluntario. En vigor, cada persona con cuenta real firma antes de entrar; la prueba sin contraseña nunca lo exige.
+- Si cambia el sentido de un texto, cambiar su `version`: así se vuelve a pedir la firma.
 
 ## Estado y límites
 

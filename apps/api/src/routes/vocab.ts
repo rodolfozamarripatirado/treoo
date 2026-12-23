@@ -6,6 +6,7 @@ import { ctx, type Ctx } from '../auth/context.js';
 import type { Db } from '../db/client.js';
 import { classSession, enrollment, lesson, material, vocabItem, vocabReview } from '../db/schema.js';
 import { HttpError, badRequest, forbidden, notFound } from '../lib/errors.js';
+import { hiderFor } from '../lib/privacy.js';
 import { optText, parse, reqText, uuidParam } from '../lib/validate.js';
 import { readableLesson } from './lessons.js';
 
@@ -85,7 +86,8 @@ export const vocabRoutes: FastifyPluginAsync = async (app) => {
     }
     if (!text?.trim()) throw badRequest('There is no text to take vocabulary from yet.');
     try {
-      return await ai.suggestVocab({ sourceText: text, level, max: 10 });
+      const people = await hiderFor(db, c);
+      return people.show(await ai.suggestVocab({ sourceText: people.hide(text), level, max: 10 }));
     } catch (e) {
       if (e instanceof AiUnavailableError) throw new HttpError(503, 'ai_unavailable', `${e.message} You can add words manually.`);
       throw e;
