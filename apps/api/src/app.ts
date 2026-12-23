@@ -21,6 +21,7 @@ import { aiRoutes } from './routes/ai.js';
 import { sessionRoutes } from './routes/sessions.js';
 import { exerciseRoutes } from './routes/exercises.js';
 import { portalRoutes } from './routes/portal.js';
+import { studentHomeRoutes } from './routes/student-home.js';
 import { practiceRoutes } from './routes/practice.js';
 import { progressRoutes } from './routes/progress.js';
 import { vocabRoutes } from './routes/vocab.js';
@@ -101,6 +102,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   await app.register(sessionRoutes, { prefix: '/api/sessions' });
   await app.register(exerciseRoutes, { prefix: '/api' });
   await app.register(portalRoutes, { prefix: '/api/portal' });
+  await app.register(studentHomeRoutes, { prefix: '/api/portal' });
   await app.register(practiceRoutes, { prefix: '/api/portal' });
   await app.register(progressRoutes, { prefix: '/api/progress' });
   await app.register(vocabRoutes, { prefix: '/api' });

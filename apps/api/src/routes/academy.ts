@@ -54,6 +54,7 @@ export const academyRoutes: FastifyPluginAsync = async (app) => {
   app.get('/sites', async (req) => {
     const c = ctx(req);
     return db.select({ id: site.id, name: site.name, address: site.address,
+      hasLocation: sql<boolean>`(${site.latitude} is not null and ${site.longitude} is not null)`, checkInRadiusM: site.checkInRadiusM,
       groups: sql<number>`(select count(*)::int from treoo.student_group g where g.site_id = ${site.id})` })
       .from(site).where(eq(site.academyId, c.academyId)).orderBy(asc(site.name));
   });
@@ -70,6 +71,20 @@ export const academyRoutes: FastifyPluginAsync = async (app) => {
     const [s] = await db.update(site).set(b).where(and(eq(site.id, id), eq(site.academyId, c.academyId))).returning();
     if (!s) throw notFound('Site');
     return s;
+  });
+  /** Where students must be to check in by location. Null clears it. */
+  app.put('/sites/:id/location', async (req) => {
+    const c = ctx(req, 'admin');
+    const { id } = parse(uuidParam, req.params);
+    const b = parse(z.object({
+      latitude: z.number().min(-90).max(90).nullable(), longitude: z.number().min(-180).max(180).nullable(),
+      radiusM: z.number().int().min(50, 'Use at least 50 metres.').max(1000, 'Use 1000 metres or less.').default(150),
+    }), req.body);
+    if ((b.latitude === null) !== (b.longitude === null)) throw badRequest('Set both the latitude and the longitude, or neither.');
+    const [s] = await db.update(site).set({ latitude: b.latitude, longitude: b.longitude, checkInRadiusM: b.radiusM })
+      .where(and(eq(site.id, id), eq(site.academyId, c.academyId))).returning();
+    if (!s) throw notFound('Site');
+    return { id: s.id, hasLocation: s.latitude !== null, checkInRadiusM: s.checkInRadiusM };
   });
   app.put('/groups/:id/site', async (req) => {
     const c = ctx(req, 'admin');

@@ -216,6 +216,23 @@ export const attendance = treoo.table('attendance', {
   status: attendanceStatusEnum('status').notNull(),
 }, (t) => [primaryKey({ columns: [t.sessionId, t.studentId] })]);
 
+/**
+ * What the student's phone reported on arrival. It is a suggestion: only the teacher writes `attendance`.
+ * The student's coordinates are compared with the site and then discarded; they are never stored.
+ */
+export const attendanceCheckIn = treoo.table('attendance_checkin', {
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  sessionId: uuid('session_id').notNull().references(() => classSession.id, { onDelete: 'cascade' }),
+  studentId: uuid('student_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  /** at_school = the phone was at the site; unverified = the student said so without a usable location. */
+  result: text('result').$type<'at_school' | 'unverified'>().notNull(),
+  suggested: attendanceStatusEnum('suggested').$type<'present' | 'late'>().notNull(),
+  checkedInAt: timestamp('checked_in_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.sessionId, t.studentId] }),
+  check('attendance_checkin_result', sql`${t.result} in ('at_school', 'unverified')`),
+]);
+
 export const exercise = treoo.table('exercise', {
   id: uuid('id').primaryKey().defaultRandom(),
   academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
@@ -304,6 +321,10 @@ export const site = treoo.table('site', {
   academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
   name: text('name').notNull(),
   address: text('address'),
+  /** Where the school is, set by an admin on site. Without it, check-ins cannot be verified by location. */
+  latitude: doublePrecision('latitude'),
+  longitude: doublePrecision('longitude'),
+  checkInRadiusM: integer('check_in_radius_m').notNull().default(150),
   createdAt: createdAt(),
 }, (t) => [index('site_academy_idx').on(t.academyId)]);
 

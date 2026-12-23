@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { ctx } from '../auth/context.js';
-import { appUser, attendance, classSession, enrollment, exercise, studentGroup } from '../db/schema.js';
+import { appUser, attendance, attendanceCheckIn, classSession, enrollment, exercise, studentGroup } from '../db/schema.js';
 import { getManagedGroup, isEnrolled } from '../lib/access.js';
 import { HttpError, badRequest, conflict, notFound } from '../lib/errors.js';
 import { buildSnapshot, checkRoom, findClashes, hhmm } from '../lib/schedule.js';
@@ -75,9 +75,12 @@ export const sessionRoutes: FastifyPluginAsync = async (app) => {
     const { id } = parse(uuidParam, req.params);
     const { c, s } = await managed(req, id);
     const [group] = await db.select().from(studentGroup).where(eq(studentGroup.id, s.groupId));
-    const roster = await db.select({ id: appUser.id, displayName: appUser.displayName, status: attendance.status })
+    // `checkIn` is what the student's phone reported; `status` stays null until the teacher confirms it.
+    const roster = await db.select({ id: appUser.id, displayName: appUser.displayName, status: attendance.status,
+      checkIn: { result: attendanceCheckIn.result, suggested: attendanceCheckIn.suggested, checkedInAt: attendanceCheckIn.checkedInAt } })
       .from(enrollment).innerJoin(appUser, eq(appUser.id, enrollment.studentId))
       .leftJoin(attendance, and(eq(attendance.sessionId, id), eq(attendance.studentId, enrollment.studentId)))
+      .leftJoin(attendanceCheckIn, and(eq(attendanceCheckIn.sessionId, id), eq(attendanceCheckIn.studentId, enrollment.studentId)))
       .where(and(eq(enrollment.groupId, s.groupId), eq(enrollment.academyId, c.academyId))).orderBy(asc(appUser.displayName));
     const lessonView = s.lessonId ? await loadLesson(db, c.academyId, s.lessonId) : null;
     const exs = s.lessonId ? await db.select().from(exercise).where(and(eq(exercise.lessonId, s.lessonId), eq(exercise.academyId, c.academyId))) : [];

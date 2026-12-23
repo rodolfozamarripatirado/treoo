@@ -50,6 +50,13 @@
       "when": 1797984521413,
       "tag": "0006_student_practice_ai",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798034956184,
+      "tag": "0007_student_check_in",
+      "breakpoints": true
     }
   ]
 }
