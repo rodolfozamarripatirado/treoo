@@ -37,7 +37,7 @@ describe('second look at the answers', () => {
 describe('one clear answer in each gap', () => {
   it('asks for the base word of every gap', () => {
     for (const p of ['She {{went}} to Paris last summer. (go)', 'If he {{had left}} earlier, he {{would have won}}. (leave, win)', 'I {{went}} (go) home and {{slept}} (sleep).', 'How {{much}} is it? (much / many)']) expect(hasClue(p), p).toBe(true);
-    for (const p of ['She {{went}} to Paris last summer.', 'He {{left}} and {{won}}. (leave)', 'She {{went}} to Paris. (past simple)', 'It is {{faster}}. (comparative)', 'It is on {{(top)}} there.', 'No gap (go).']) expect(hasClue(p), p).toBe(false);
+    for (const p of ['She {{went}} to Paris last summer.', 'He {{left}} and {{won}}. (leave)', 'She {{went}} to Paris. (past simple)', 'It is {{faster}}. (comparative)', 'It is on {{(top)}} there.', 'No gap (go).', 'We have {{already}} finished the report. (already + finish)', 'We have {{already}} finished the report. (already, finish)', 'It is {{better}}. (much + good)']) expect(hasClue(p), p).toBe(false);
   });
 
   it('shows every word the answer needs', async () => {
