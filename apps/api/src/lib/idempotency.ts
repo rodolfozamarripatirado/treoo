@@ -49,7 +49,7 @@ export async function idempotent<T>(
     return { ...out, replayed: false };
   } catch (e) {
     // Concurrent duplicate committed first: replay its response.
-    if ((e as { code?: string }).code === '23505') { const again = await lookup(); if (again) return again; }
+    if (((e as { cause?: { code?: string } }).cause?.code ?? (e as { code?: string }).code) === '23505') { const again = await lookup(); if (again) return again; }
     throw e;
   }
 }

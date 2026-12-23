@@ -144,7 +144,7 @@ export const materialRoutes: FastifyPluginAsync = async (app) => {
     reply.header('content-type', m.mimeType);
     reply.header('content-disposition', 'inline');
     reply.header('cache-control', 'private, max-age=300');
-    // Images are rendered directly; any other file is served sandboxed so it can never run as a page.
+    // Images are rendered directly; other files are never of a type that runs as a page, and nosniff keeps it so.
     if (m.mimeType.startsWith('image/')) reply.header('content-security-policy', "default-src 'none'; sandbox");
     return reply.send(storage.stream(m.storageKey));
   });

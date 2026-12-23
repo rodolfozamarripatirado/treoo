@@ -5,7 +5,7 @@ import { ctx } from '../auth/context.js';
 import { appUser, attendance, attendanceCheckIn, classSession, enrollment, exercise, studentGroup, teacherAttendance } from '../db/schema.js';
 import { isTrial } from '../lib/accounts.js';
 import { getManagedGroup, isEnrolled } from '../lib/access.js';
-import { HttpError, badRequest, conflict, notFound } from '../lib/errors.js';
+import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { academyTimeZone, buildSnapshot, checkRoom, findClashes, hhmm, localToday } from '../lib/schedule.js';
 import { isoDate, optText, parse, reqText, uuidParam } from '../lib/validate.js';
 import { loadLesson, readableLesson } from './lessons.js';
@@ -20,6 +20,18 @@ export const sessionRoutes: FastifyPluginAsync = async (app) => {
     await getManagedGroup(db, c, s.groupId);
     return { c, s };
   };
+
+  /**
+   * Hours and pay come from the time of the class. Once it was taught, or the school noted who taught it,
+   * a teacher cannot change that by themselves: an administrator does it.
+   */
+  const settled = async (c: { role: string }, s: { id: string; status: string }) => {
+    if (c.role === 'admin') return false;
+    if (s.status === 'delivered') return true;
+    const [r] = await db.select({ id: teacherAttendance.sessionId }).from(teacherAttendance).where(eq(teacherAttendance.sessionId, s.id));
+    return !!r;
+  };
+  const sameTime = (a: string | null, b: string | null) => (a ?? '').slice(0, 5) === (b ?? '').slice(0, 5);
 
   /** What the lists say about a class, with the same rule as the attendance of teachers. */
   type Record = typeof teacherAttendance.$inferSelect.status | null | undefined;
@@ -105,6 +117,7 @@ export const sessionRoutes: FastifyPluginAsync = async (app) => {
     const body = parse(z.object({ scheduledOn: isoDate, topic: optText(200), lessonId: z.string().uuid().nullable().optional(), ...Timing }), req.body);
     timingRules(body);
     if (s.status === 'delivered' && (body.scheduledOn !== s.scheduledOn)) throw badRequest('A class that was already taught cannot be moved to another date.');
+    if ((body.scheduledOn !== s.scheduledOn || !sameTime(body.startTime, s.startTime) || !sameTime(body.endTime, s.endTime)) && await settled(c, s)) throw forbidden('This class already counts as taught. Ask an administrator to correct its date or time.');
     if (!(await checkRoom(db, c.academyId, body.roomId))) throw badRequest('That room does not belong to this academy.');
     if (body.lessonId) await readableLesson(db, c, body.lessonId);
     await guardClashes(c.academyId, { id, scheduledOn: body.scheduledOn, startTime: body.startTime, endTime: body.endTime, teacherId: s.teacherId, roomId: body.roomId, groupId: s.groupId }, body.confirmClash);
@@ -190,6 +203,7 @@ export const sessionRoutes: FastifyPluginAsync = async (app) => {
     const { c, s } = await managed(req, id);
     const { reason } = parse(z.object({ reason: reqText(300, 'Reason') }), req.body);
     if (s.status === 'delivered') throw conflict('This class was already taught and cannot be cancelled.');
+    if (await settled(c, s)) throw forbidden('The school already noted who taught this class. Ask an administrator to cancel it.');
     const [u] = await db.update(classSession).set({ status: 'cancelled', cancelledReason: reason, publishedAt: null })
       .where(and(eq(classSession.id, id), eq(classSession.academyId, c.academyId))).returning();
     return u;
@@ -215,7 +229,8 @@ export const sessionRoutes: FastifyPluginAsync = async (app) => {
 
   app.delete('/:id', async (req) => {
     const { id } = parse(uuidParam, req.params);
-    const { c } = await managed(req, id);
+    const { c, s } = await managed(req, id);
+    if (await settled(c, s)) throw forbidden('This class already counts as taught. Ask an administrator to delete it.');
     await db.delete(classSession).where(and(eq(classSession.id, id), eq(classSession.academyId, c.academyId)));
     return { ok: true };
   });

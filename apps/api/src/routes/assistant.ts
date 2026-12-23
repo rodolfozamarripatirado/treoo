@@ -163,9 +163,10 @@ export const assistantRoutes: FastifyPluginAsync = async (app) => {
     if (typeof row.at.answer !== 'string') throw badRequest('Only written answers need a mark.');
     try {
       const people = await hiderFor(db, c);
+      const topic = row.ex.topic && people.hide(row.ex.topic);
       const r = people.show(await ai.evaluatePracticeAnswer({
-        topic: row.ex.topic ?? 'General English', cefr: row.g.level ?? 'B1', skill: row.ex.topic ?? 'Writing', type: row.ex.type, prompt: row.ex.prompt,
-        modelAnswer: typeof row.ex.correctAnswer === 'string' ? row.ex.correctAnswer : null, answer: people.hide(row.at.answer),
+        topic: topic ?? 'General English', cefr: row.g.level ?? 'B1', skill: topic ?? 'Writing', type: row.ex.type, prompt: people.hide(row.ex.prompt),
+        modelAnswer: typeof row.ex.correctAnswer === 'string' ? people.hide(row.ex.correctAnswer) : null, answer: people.hide(row.at.answer),
       }));
       const end = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
       const comment = [r.strengths[0] && `Went well: ${end(r.strengths[0])}`, r.weaknesses[0] && `Next: ${r.weaknesses.slice(0, Math.max(1, r.corrections.length)).map(end).join(' ')}`].filter(Boolean).join(' ') || r.feedback;

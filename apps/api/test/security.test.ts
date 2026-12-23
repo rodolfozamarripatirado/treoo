@@ -1,10 +1,10 @@
-import { mkdtemp, readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { deflateRawSync, deflateSync } from 'node:zlib';
 import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createChatAdapter, createMockAdapter, type AiAdapter } from '../src/ai/adapter.js';
 import { buildApp } from '../src/app.js';
 import { createDb } from '../src/db/client.js';
@@ -12,6 +12,7 @@ import { runMigrations } from '../src/db/migrate.js';
 import { seed } from '../src/db/seed.js';
 import { loadEnv, type Env } from '../src/env.js';
 import { extractDocumentText, readApart, tidy } from '../src/lib/documents.js';
+import { cleanUp } from '../src/lib/cleanup.js';
 import { hideContacts } from '../src/lib/privacy.js';
 import { checkZip } from '../src/lib/zip.js';
 
@@ -109,8 +110,11 @@ describe('limits hold', () => {
     // The proxy adds the real address at the end; what comes before was written by the visitor.
     for (let n = 0; n < 5; n++) spoofed.push((await call('POST', '/auth/login', null, { email: 'x@y.zz', password: 'p' }, { on: a, headers: { 'x-forwarded-for': `10.0.0.${n}, 100.64.0.9` } })).status);
     expect(spoofed).toEqual([401, 401, 401, 429, 429]);
+    // Attempts are counted by the minute, so the clock stands still for this part.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
     const many = [];
     for (let n = 0; n < 35; n++) many.push((await call('POST', '/auth/login', null, { email: `p${n}@y.zz`, password: 'p' }, { on: a, headers: { 'x-forwarded-for': '100.64.0.10' } })).status);
+    vi.useRealTimers();
     expect(many.filter((s) => s === 429).length).toBe(5);
   }, 30_000);
 
@@ -191,6 +195,32 @@ describe('the AI cannot be spent or steered by one person', () => {
     expect(used).toBe(4);
   });
 
+  it('holds the limit when many questions are asked at the same moment', async () => {
+    let used = 0;
+    const mock = createMockAdapter();
+    const on = await make({ AI_DAILY_PERSON: '3' }, real({ runTask: (t) => { used++; return mock.runTask(t); } }));
+    const a = await enter('teacher');
+    await Promise.all(Array.from({ length: 12 }, () => ask(a, on)));
+    expect(used).toBe(3);
+  });
+
+  it('sends no names of people when it reads a material or a homework answer', async () => {
+    const sent: unknown[] = [];
+    const mock = createMockAdapter();
+    const on = await make({}, real({ suggestVocab: (r) => { sent.push(r); return mock.suggestVocab(r); }, draftLesson: (r) => { sent.push(r); return mock.draftLesson(r); }, evaluatePracticeAnswer: (r) => { sent.push(r); return mock.evaluatePracticeAnswer(r); } }));
+    const t = await enter('teacher');
+    const { items } = (await call('GET', '/assistant/marking', t)).body;
+    const name = (items[0].studentName as string).split(' ')[0]!;
+    const text = `${name} was late for the interview because the train stopped for an hour.`;
+    await db.execute(sql`update treoo.exercise set prompt = ${`Write about ${name}.`} where id = (select a.exercise_id from treoo.attempt t join treoo.assignment a on a.id = t.assignment_id where t.id = ${items[0].id})`);
+    expect((await call('POST', '/ai/vocab', t, { sourceText: text }, { on })).status).toBe(200);
+    expect((await call('POST', '/ai/draft', t, { sourceText: text, topic: `${name} at work` }, { on })).status).toBe(200);
+    expect((await call('POST', `/assistant/marking/${items[0].id}`, t, undefined, { on })).status).toBe(200);
+    expect(sent.length).toBeGreaterThanOrEqual(3);
+    expect(JSON.stringify(sent)).toContain('Person_1');
+    expect(JSON.stringify(sent)).not.toContain(name);
+  });
+
   it('counts the exercises written in the background for the student who asked', async () => {
     const on = await make({ AI_DAILY_PERSON: '4' }, real());
     const s = await enter('student');
@@ -237,5 +267,89 @@ describe('text files', () => {
     const started = performance.now();
     expect(h.hide(`${long} write to ana.perez+school@mail.example.com now`)).toBe(`${long} write to Contact_1 now`);
     expect(performance.now() - started).toBeLessThan(300);
+  });
+});
+
+describe('what is kept and shown', () => {
+  it('writes no personal data or links that let somebody in to the log', async () => {
+    const lines: string[] = [];
+    const web = await mkdtemp(path.join(os.tmpdir(), 'treoo-web-'));
+    await writeFile(path.join(web, 'index.html'), '<!doctype html>');
+    const a = await buildApp({ env: loadEnv({ NODE_ENV: 'test', DATABASE_URL: DB_URL, AI_MODE: 'mock', LOGIN_RATE_LIMIT: '1000', DEMO_TRY: 'true', UPLOAD_DIR: uploads, WEB_DIST: web }), db, ai: createMockAdapter(), logStream: { write: (l) => lines.push(l) } });
+    apps.push(a);
+    a.get('/api/broken', async () => { await db.execute(sql`select ${'private words'}::text from treoo.no_such_table`); });
+    a.get('/api/taken', async () => { await db.execute(sql`insert into treoo.app_user (email, display_name, password_hash) select email, ${'private words'}, ${'private hash'} from treoo.app_user limit 1`); });
+    for (const url of ['/api/broken', '/api/taken']) expect((await a.inject({ url })).statusCode).toBe(500);
+    await a.inject({ url: '/invite/secret-token?x=1' });
+    await a.inject({ url: '/join/secret-code' });
+    const log = lines.join('');
+    expect(log).toContain('no_such_table');
+    expect(log).toContain('app_user');
+    expect(log).toContain('/invite/…?x=1');
+    expect(log).not.toMatch(/private words|private hash|secret-|@northbridge/);
+  });
+
+  it('refuses a day that does not exist or a character it cannot store, without failing', async () => {
+    const t = await enter('teacher');
+    const groupId = (await call('GET', '/sessions', t)).body[0].groupId;
+    for (const scheduledOn of ['2026-13-45', '2026-02-30']) expect((await call('POST', '/sessions', t, { groupId, scheduledOn })).status).toBe(400);
+    expect((await call('POST', '/sessions', t, { groupId, scheduledOn: '2027-03-01', topic: 'a\u0000b' })).status).toBe(400);
+  });
+
+  it('tells browsers not to keep answers about people', async () => {
+    const r = await app.inject({ url: '/api/auth/me', headers: { cookie: `treoo_sid=${await enter('teacher')}` } });
+    expect(r.headers['cache-control']).toBe('no-store');
+    expect(r.headers['permissions-policy']).toContain('camera=()');
+  });
+
+  it('shows the emails of the school only to its administrator, and a group only to its teacher', async () => {
+    const t = await enter('teacher');
+    expect((await call('GET', '/people', t)).status).toBe(403);
+    const me = (await call('GET', '/auth/me', t)).body;
+    const groups = (await call('GET', '/groups', t)).body as { id: string; teacherId: string }[];
+    const own = (await call('GET', `/groups/${groups.find((g) => g.teacherId === me.user.id)!.id}`, t)).body;
+    expect(own.students.length).toBeGreaterThan(0);
+    expect(JSON.stringify(own.students)).not.toContain('@');
+    await db.execute(sql`update treoo.student_group set teacher_id = null where id = ${own.id}`);
+    expect((await call('GET', `/groups/${own.id}`, t)).body).toMatchObject({ canManage: false, students: [] });
+  });
+
+  it('forgets old sessions and retried requests, and keeps recent ones', async () => {
+    const sid = await enter('teacher');
+    const { user, active } = (await call('GET', '/auth/me', sid)).body;
+    await db.execute(sql`insert into treoo.auth_session (token_hash, user_id, expires_at) values ('old', ${user.id}, now() - interval '31 days'), ('ended', ${user.id}, now() - interval '1 day')`);
+    for (const [key, age] of [['old-key', 8], ['new-key', 1]] as const) await db.execute(sql`insert into treoo.mutation_dedup (academy_id, user_id, operation_key, operation_kind, request_hash, status_code, response, created_at) values (${active.academyId}, ${user.id}, ${key}, 'x', 'x', 200, '{}', now() - ${age} * interval '1 day')`);
+    await cleanUp(db);
+    expect((await db.execute(sql`select token_hash from treoo.auth_session where token_hash in ('old', 'ended')`)).rows).toEqual([{ token_hash: 'ended' }]);
+    expect((await db.execute(sql`select operation_key from treoo.mutation_dedup where operation_key in ('old-key', 'new-key')`)).rows).toEqual([{ operation_key: 'new-key' }]);
+    expect((await call('GET', '/auth/me', sid)).status).toBe(200);
+  });
+});
+
+describe('hours that already count', () => {
+  it('lets only an administrator change the time of a taught class or delete it', async () => {
+    const t = await enter('teacher');
+    const cls = (await call('GET', '/sessions', t)).body.find((s: { status: string; startTime: string | null }) => s.status === 'planned' && s.startTime);
+    const same = { scheduledOn: cls.scheduledOn, topic: 'New topic', startTime: cls.startTime.slice(0, 5), endTime: cls.endTime.slice(0, 5), confirmClash: true };
+    expect((await call('PUT', `/sessions/${cls.id}`, t, same)).status).toBe(200);
+    expect((await call('POST', `/sessions/${cls.id}/deliver`, t, {})).status).toBe(200);
+    expect((await call('PUT', `/sessions/${cls.id}`, t, { ...same, topic: 'Another' })).status).toBe(200);
+    expect((await call('PUT', `/sessions/${cls.id}`, t, { ...same, endTime: '23:00' })).status).toBe(403);
+    expect((await call('PUT', `/sessions/${cls.id}`, t, { ...same, startTime: null, endTime: null })).status).toBe(403);
+    expect((await call('DELETE', `/sessions/${cls.id}`, t)).status).toBe(403);
+    const code = await codeOf(t);
+    const boss = (await call('POST', '/try/switch', t, { role: 'admin' })).sid ?? t;
+    expect(code).toBeTruthy();
+    expect((await call('PUT', `/sessions/${cls.id}`, boss, { ...same, endTime: '23:00' })).status).toBe(200);
+    expect((await call('DELETE', `/sessions/${cls.id}`, boss)).status).toBe(200);
+  });
+
+  it('keeps what the school noted about who taught a class', async () => {
+    const t = await enter('teacher');
+    const me = (await call('GET', '/auth/me', t)).body;
+    const cls = (await call('GET', '/sessions', t)).body.find((s: { status: string }) => s.status === 'planned');
+    await db.execute(sql`insert into treoo.teacher_attendance (session_id, academy_id, teacher_id, status, recorded_by) values (${cls.id}, ${me.active.academyId}, ${me.user.id}, 'absent', ${me.user.id})`);
+    expect((await call('POST', `/sessions/${cls.id}/cancel`, t, { reason: 'x' })).status).toBe(403);
+    expect((await call('DELETE', `/sessions/${cls.id}`, t)).status).toBe(403);
   });
 });

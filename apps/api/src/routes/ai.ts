@@ -63,14 +63,14 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
     if (!text) throw badRequest('Add or review the source text first.');
     try {
       const people = await hiderFor(db, c);
-      const made = await ai.draftLesson({ sourceText: text, level: body.level, topic, totalMinutes: body.totalMinutes ?? null, preferences: body.preferences && people.hide(body.preferences) });
+      const made = await ai.draftLesson({ sourceText: people.hide(text), level: body.level, topic: topic && people.hide(topic), totalMinutes: body.totalMinutes ?? null, preferences: body.preferences && people.hide(body.preferences) });
       let checked = true;
       try {
         made.draft.exercises = await keepCorrect(ai, made.draft.exercises, (x) => (
           x.type === 'single_choice' && typeof x.correctAnswer === 'number' ? { type: x.type, prompt: x.prompt, options: x.options ?? [], answer: x.correctAnswer }
             : x.type === 'true_false' && typeof x.correctAnswer === 'boolean' ? { type: x.type, prompt: x.prompt, answer: x.correctAnswer }
             : x.type === 'short_answer' && typeof x.correctAnswer === 'string' && x.correctAnswer.trim() ? { type: x.type, prompt: x.prompt, modelAnswer: x.correctAnswer } : null
-        ), (x) => x, text);
+        ), (x) => x, people.hide(text));
       } catch (e) {
         // The class itself is still useful; the teacher is told to read the answers with care.
         if (!(e instanceof AiUnavailableError)) throw e;

@@ -107,7 +107,7 @@ export function GroupDetail() {
       <div className="grid-2" style={{ alignItems: 'start' }}>
         <section className="sheet stack">
           <h2 style={{ margin: 0 }}>Students</h2>
-          {g.data.students.length === 0 && <p className="muted">No students enrolled yet.</p>}
+          {g.data.students.length === 0 && <p className="muted">{g.data.canManage ? 'No students enrolled yet.' : 'Only the teacher of this group sees its students.'}</p>}
           {g.data.students.map((s) => (
             <div key={s.id} className="row" style={{ justifyContent: 'space-between' }}>
               <span><Link to={`/students/${s.id}`}>{s.displayName}</Link>{isAdmin && <span className="muted small"> {s.email}</span>}</span>

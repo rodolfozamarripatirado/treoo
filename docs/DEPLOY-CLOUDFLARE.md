@@ -35,7 +35,7 @@ Edita `.env` y deja al menos estos valores:
 POSTGRES_DB=treoo
 POSTGRES_USER=treoo
 POSTGRES_PASSWORD=<una contraseña real, no change-me>
-APP_PORT=3000
+APP_PORT=127.0.0.1:3000
 AI_MODE=mock
 COOKIE_SECURE=auto
 ```
@@ -76,7 +76,7 @@ En este punto Treoo funciona solo en la máquina (`http://localhost:3000`). Para
 ### Con el script incluido
 
 ```bash
-./deploy/publish.sh
+PUBLIC_DEMO=yes ./deploy/publish.sh
 ```
 
 El script construye y arranca `db` y `app`, espera a que la app esté sana, carga los datos de demo, abre el túnel y muestra la URL `https://….trycloudflare.com`. Con `AI_MODE=mock` en `.env` no arranca Ollama.

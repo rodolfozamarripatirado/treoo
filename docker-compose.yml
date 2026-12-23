@@ -2,7 +2,7 @@
 #   docker compose up -d --build                 # app + PostgreSQL, simulated AI
 #   docker compose --profile ai up -d --build     # also starts Ollama (set AI_MODE=ollama in .env)
 #   docker compose exec app node apps/api/dist/db/seed.js   # load fictitious demo data
-#   ./deploy/publish.sh                          # all of the above + public HTTPS URL via Cloudflare Quick Tunnel
+#   PUBLIC_DEMO=yes ./deploy/publish.sh                          # all of the above + public HTTPS URL via Cloudflare Quick Tunnel
 services:
   db:
     image: postgres:16-alpine
@@ -51,9 +51,15 @@ services:
       SCHOOL_MB: ${SCHOOL_MB:-2000}
       TRIAL_SCHOOL_MB: ${TRIAL_SCHOOL_MB:-60}
       TRY_DAILY: ${TRY_DAILY:-30}
-    ports: ["${APP_PORT:-3000}:3000"]
+    # Only this machine by default: a proxy (Tailscale, Cloudflare) gives the HTTPS address.
+    ports: ["${APP_PORT:-127.0.0.1:3000}:3000"]
     volumes: [uploads:/data]
     restart: unless-stopped
+    # The app needs no special powers, and its log does not grow without end.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    pids_limit: 256
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
 
   ollama:
     image: ollama/ollama:latest

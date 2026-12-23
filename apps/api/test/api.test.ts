@@ -102,6 +102,13 @@ describe('cut A — manual lesson preparation (DEC-A-002)', () => {
     expect((await app.inject({ url: `/api/lessons/${l.id}`, ...as(ana) })).json().title).toBe('Tab one');
   });
 
+  it('saves once when the same request arrives twice at the same moment', async () => {
+    const key = { 'idempotency-key': 'create-test-key-0002' };
+    const both = await Promise.all([1, 2, 3].map(() => app.inject({ method: 'POST', url: '/api/lessons', payload: { title: 'Double tap' }, ...as(ana, key) })));
+    expect(both.map((r) => r.statusCode)).toEqual([201, 201, 201]);
+    expect(new Set(both.map((r) => r.json().id)).size).toBe(1);
+  });
+
   it('replays retries with the same Idempotency-Key and rejects key reuse for a different request', async () => {
     const key = { 'idempotency-key': 'create-test-key-0001' };
     const a = await app.inject({ method: 'POST', url: '/api/lessons', payload: { title: 'Retry me' }, ...as(ana, key) });

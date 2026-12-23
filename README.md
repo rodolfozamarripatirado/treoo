@@ -49,7 +49,7 @@ docker compose exec ollama ollama pull qwen3:8b
 docker compose exec ollama ollama pull qwen3-vl:4b-instruct
 ```
 
-**Publicar con una URL pública de Cloudflare** (sin dominio ni token): `./deploy/publish.sh` construye, migra, carga la demo, abre un Quick Tunnel e imprime la URL `https://….trycloudflare.com`. La URL cambia si se recrea el túnel.
+**Publicar con una URL pública de Cloudflare** (sin dominio ni token): `PUBLIC_DEMO=yes ./deploy/publish.sh` construye, migra, carga la demo, abre un Quick Tunnel e imprime la URL `https://….trycloudflare.com`. La URL cambia si se recrea el túnel.
 
 Guía completa del plan gratuito de Cloudflare (Docker Compose, Quick Tunnel, túnel con nombre si hay dominio y `AI_MODE=mock`): [`docs/DEPLOY-CLOUDFLARE.md`](docs/DEPLOY-CLOUDFLARE.md).
 
