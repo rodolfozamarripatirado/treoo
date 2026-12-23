@@ -27,11 +27,11 @@ interface Profile {
 }
 
 const STAGES = [
-  { key: 'b1_choice', label: 'B1, choose' },
-  { key: 'b1_gaps', label: 'B1, fill the gaps' },
-  { key: 'b2_gaps', label: 'B2, fill the gaps' },
-  { key: 'c1_short', label: 'C1, build sentences' },
-  { key: 'c2_short', label: 'C2, full sentences' },
+  { key: 'b1_choice', label: 'Choose the answer' },
+  { key: 'b1_gaps', label: 'Write the missing words' },
+  { key: 'b2_gaps', label: 'Missing words, harder' },
+  { key: 'c1_short', label: 'Write a sentence' },
+  { key: 'c2_short', label: 'Write more' },
 ] as const;
 const STAGE_LABEL: Record<string, string> = Object.fromEntries(STAGES.map((s) => [s.key, s.label]));
 
@@ -81,7 +81,7 @@ function PracticeHome() {
             <ErrorNote msg={err} />
             <button className="btn primary wide" disabled={busy || topic.trim().length < 3} onClick={() => void start()}>{busy ? 'Writing your exercises…' : 'Start practising'}</button>
             {busy ? <div className="treo-wait" role="status"><Treo mood="think" /><p>I’m choosing exercises for you.</p></div>
-              : <p className="muted small" style={{ margin: 0 }}>100 exercises, from easy to hard. Stop and come back whenever you want.</p>}
+              : <p className="muted small" style={{ margin: 0 }}>It goes from easy to hard. Stop when you want: Treoo saves your place.</p>}
           </section>
           {due > 0 && <Link className="next" to="/me/vocab"><span><b>Review {due} {due === 1 ? 'word' : 'words'}</b><span>From your classes</span></span><i className="go-s">Review</i></Link>}
           {active.length > 0 && <><h2>Keep going</h2><ul className="list">{active.map(row)}</ul></>}
@@ -96,38 +96,39 @@ function PracticeRecord() {
   const { data, error } = useLoad(() => api<Profile>('/portal/practice/profile'), []);
   if (error) return <ErrorNote msg={error} />;
   if (!data) return <Loading />;
+  if (!data.totals.answered) return <div className="empty"><p>Answer some exercises first. Then you’ll see what you do well here.</p><Link className="btn primary" to="/me/practice">Start practising</Link></div>;
   return (
     <div className="stack">
       <div className="grid-2" style={{ alignItems: 'start' }}>
         <section className="sheet stack">
           <h2 style={{ margin: 0 }}>My practice</h2>
-          <p style={{ fontFamily: 'var(--display)', fontSize: '2rem', margin: 0 }}>{data.totals.answered} exercises</p>
-          <p className="muted" style={{ margin: 0 }}>{data.totals.sessions} {data.totals.sessions === 1 ? 'set' : 'sets'} started, {data.totals.completed} completed{data.totals.accuracyPct == null ? '' : `, ${data.totals.accuracyPct}% accuracy`}</p>
+          <p style={{ fontFamily: 'var(--display)', fontSize: '2rem', margin: 0 }}>{data.totals.answered} {data.totals.answered === 1 ? 'answer' : 'answers'}</p>
+          <p className="muted" style={{ margin: 0 }}>{data.totals.accuracyPct == null ? '' : `${data.totals.accuracyPct}% right`}</p>
         </section>
-        <section className="sheet stack">
-          <h2 style={{ margin: 0 }}>Your last set</h2>
-          {data.latestSummary?.summary ? (
+        {data.latestSummary?.summary && <section className="sheet stack">
+          <h2 style={{ margin: 0 }}>Your last practice</h2>
+          {(
             <>
               <div className="muted small">From “{data.latestSummary.topic}”{data.latestSummary.completedAt ? `, ${fmtDate(data.latestSummary.completedAt)}` : ''}</div>
-              {data.latestSummary.summary.strengths.length > 0 && <div><strong>Strengths</strong><ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>{data.latestSummary.summary.strengths.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
-              {data.latestSummary.summary.weaknesses.length > 0 && <div><strong>To work on</strong><ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>{data.latestSummary.summary.weaknesses.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+              {data.latestSummary.summary.strengths.length > 0 && <div><strong>You do this well</strong><ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>{data.latestSummary.summary.strengths.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+              {data.latestSummary.summary.weaknesses.length > 0 && <div><strong>Practise more</strong><ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>{data.latestSummary.summary.weaknesses.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
               {data.latestSummary.summary.advice && <p style={{ margin: 0 }}>{data.latestSummary.summary.advice}</p>}
             </>
-          ) : <p className="muted" style={{ margin: 0 }}>Finish a set to see what you do well and what to work on.</p>}
-        </section>
+          )}
+        </section>}
       </div>
-      <section className="sheet stack">
-        <h2 style={{ margin: 0 }}>Strengths</h2>
-        {data.strengths.length === 0 ? <p className="muted" style={{ margin: 0 }}>Answer exercises to build your ranking.</p> : data.strengths.map((r) => <RankBar key={r.skill} r={r} />)}
-      </section>
-      <section className="sheet stack">
-        <h2 style={{ margin: 0 }}>To work on</h2>
-        {data.weaknesses.length === 0 ? <p className="muted" style={{ margin: 0 }}>No weak skills yet.</p> : data.weaknesses.map((r) => <RankBar key={r.skill} r={r} />)}
-      </section>
-      {data.ranking.length > 0 && (
+      {data.strengths.length > 0 && <section className="sheet stack">
+        <h2 style={{ margin: 0 }}>You do this well</h2>
+        {data.strengths.map((r) => <RankBar key={r.skill} r={r} />)}
+      </section>}
+      {data.weaknesses.length > 0 && <section className="sheet stack">
+        <h2 style={{ margin: 0 }}>Practise more</h2>
+        {data.weaknesses.map((r) => <RankBar key={r.skill} r={r} />)}
+      </section>}
+      {data.ranking.length > data.strengths.length + data.weaknesses.length && (
         <section className="sheet stack">
-          <h2 style={{ margin: 0 }}>Full skill ranking</h2>
-          <ol style={{ margin: 0, paddingLeft: 20 }}>{data.ranking.map((r) => <li key={r.skill}>{r.skill}: {r.accuracyPct}% over {r.attempts} exercises</li>)}</ol>
+          <h2 style={{ margin: 0 }}>All your results</h2>
+          <ol style={{ margin: 0, paddingLeft: 20 }}>{data.ranking.map((r) => <li key={r.skill}>{r.skill}: {r.accuracyPct}% right</li>)}</ol>
         </section>
       )}
     </div>
@@ -137,7 +138,7 @@ function PracticeRecord() {
 function RankBar({ r }: { r: RankRowData }) {
   return (
     <div className="stack" style={{ gap: 4 }}>
-      <div className="row" style={{ justifyContent: 'space-between' }}><strong>{r.skill}</strong><span className="muted small">{r.attempts} exercises, {r.accuracyPct}%</span></div>
+      <div className="row" style={{ justifyContent: 'space-between' }}><strong>{r.skill}</strong><span className="muted small">{r.accuracyPct}% right</span></div>
       <div className="meter"><span style={{ width: `${r.accuracyPct}%` }} /></div>
     </div>
   );
@@ -209,10 +210,10 @@ function PracticeSession({ id }: { id: string }) {
     <>
       <Link className="back" to="/me/practice">All practice</Link>
       <div className="page-head"><h1 className="small-title">{data.topic}</h1><AiPill origin={data.origin} /></div>
-      <div className="stages" role="group" aria-label="Stages, from easy to hard">
-        {STAGES.map((s) => (
-          <button key={s.key} aria-current={current?.stage === s.key ? 'step' : undefined} aria-label={`${s.label}, ${answeredInStage(s.key)} of 20 answered`} onClick={() => jumpToStage(s.key)}>
-            <i><span style={{ width: `${answeredInStage(s.key) * 5}%` }} /></i>{s.label.slice(0, 2)}
+      <div className="stages" role="group" aria-label="Parts, from easy to hard">
+        {STAGES.map((s, n) => (
+          <button key={s.key} aria-current={current?.stage === s.key ? 'step' : undefined} aria-label={`Part ${n + 1}: ${s.label}, ${answeredInStage(s.key)} of 20 answered`} onClick={() => jumpToStage(s.key)}>
+            <i><span style={{ width: `${answeredInStage(s.key) * 5}%` }} /></i>{n + 1}
           </button>
         ))}
       </div>
@@ -231,7 +232,8 @@ function PracticeSession({ id }: { id: string }) {
               ) : <h3 style={{ margin: 0 }}>{current.prompt}</h3>}
               <div className={`notice ${(current.score ?? 0) >= 1 ? 'good' : 'warn'}`} role="status">
                 <h3>{(current.score ?? 0) >= 1 ? 'Correct!' : (current.score ?? 0) > 0 ? 'Almost there' : 'Not quite'}</h3>
-                {current.feedback && !/^correct[.!]?$/i.test(current.feedback) && <p>{current.feedback}</p>}
+                {current.feedback && !/^((not )?correct[.!]?( Read the explanation to see why\.)?|You filled 0 of .*)$/i.test(current.feedback) && <p>{current.feedback}</p>}
+                {current.explanation && <p>{current.explanation}</p>}
               </div>
               {current.type !== 'gap_fill' && current.answer !== undefined && <p style={{ margin: 0 }}>Your answer: <strong>{displayAnswer(current)}</strong></p>}
               {(current.score ?? 0) < 1 && current.type === 'single_choice' && typeof current.correctAnswer === 'number' && current.options && (
@@ -240,8 +242,7 @@ function PracticeSession({ id }: { id: string }) {
               {(current.score ?? 0) < 1 && current.type === 'gap_fill' && Array.isArray(current.correctAnswer) && (
                 <p style={{ margin: 0 }}>Answers: <strong>{(current.correctAnswer as unknown as string[][]).map((g) => g.join(' / ')).join(', ')}</strong></p>
               )}
-              {current.modelAnswer && <p style={{ margin: 0 }}>Model answer: <em>{current.modelAnswer}</em></p>}
-              {current.explanation && <p className="muted small" style={{ margin: 0 }}>{current.explanation}</p>}
+              {current.modelAnswer && <p style={{ margin: 0 }}>Example: <em>{current.modelAnswer}</em></p>}
               {current.strengths && current.strengths.length > 0 && <p className="small" style={{ margin: 0 }}>Good: {current.strengths.join('; ')}</p>}
               {current.weaknesses && current.weaknesses.length > 0 && <p className="small" style={{ margin: 0 }}>Work on: {current.weaknesses.join('; ')}</p>}
               <div className="row">
@@ -254,7 +255,7 @@ function PracticeSession({ id }: { id: string }) {
             <>
               {current.type === 'gap_fill' ? (
                 <p style={{ margin: 0, fontSize: '1.1rem', lineHeight: 2.2 }}>{current.prompt.split('_____').map((part, i, arr) => (
-                  <span key={i}>{part}{i < arr.length - 1 && <input className="gap-input" aria-label={`Gap ${i + 1}`} value={Array.isArray(answer) ? answer[i] ?? '' : ''} onChange={(e) => setGap(i, e.target.value)} />}</span>
+                  <span key={i}>{part}{i < arr.length - 1 && <input className="gap-input" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} aria-label={`Gap ${i + 1}`} value={Array.isArray(answer) ? answer[i] ?? '' : ''} onChange={(e) => setGap(i, e.target.value)} />}</span>
                 ))}</p>
               ) : <h3 style={{ margin: 0 }}>{current.prompt}</h3>}
               {current.type === 'single_choice' && current.options && (
@@ -298,12 +299,12 @@ function PracticeSession({ id }: { id: string }) {
             <>
               <div className="grid-2" style={{ alignItems: 'start' }}>
                 <section className="sheet stack">
-                  <h2 style={{ margin: 0 }}>Strengths</h2>
-                  {data.summary.strengths.length === 0 ? <p className="muted" style={{ margin: 0 }}>Keep going to see your strengths.</p> : <ul style={{ margin: 0, paddingLeft: 20 }}>{data.summary.strengths.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+                  <h2 style={{ margin: 0 }}>You do this well</h2>
+                  {data.summary.strengths.length === 0 ? <p className="muted" style={{ margin: 0 }}>Keep going to see what you do well.</p> : <ul style={{ margin: 0, paddingLeft: 20 }}>{data.summary.strengths.map((x, i) => <li key={i}>{x}</li>)}</ul>}
                 </section>
                 <section className="sheet stack">
-                  <h2 style={{ margin: 0 }}>To work on</h2>
-                  {data.summary.weaknesses.length === 0 ? <p className="muted" style={{ margin: 0 }}>No clear weak areas yet.</p> : <ul style={{ margin: 0, paddingLeft: 20 }}>{data.summary.weaknesses.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+                  <h2 style={{ margin: 0 }}>Practise more</h2>
+                  {data.summary.weaknesses.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nothing to fix. Great work!</p> : <ul style={{ margin: 0, paddingLeft: 20 }}>{data.summary.weaknesses.map((x, i) => <li key={i}>{x}</li>)}</ul>}
                 </section>
               </div>
               <section className="sheet stack" style={{ marginTop: 16 }}>
@@ -312,10 +313,10 @@ function PracticeSession({ id }: { id: string }) {
                 <div><AiPill origin={data.origin} /></div>
               </section>
             </>
-          ) : <div className="empty"><p>All 100 exercises answered. Your recap is being prepared.</p></div>}
+          ) : <div className="empty"><p>All 100 exercises answered. Your results are almost ready.</p></div>}
           <div className="row" style={{ marginTop: 16 }}>
-            <Link className="btn primary" to="/me/practice">Start a new set</Link>
-            <Link className="btn" to="/me/practice?tab=record">See my full record</Link>
+            <Link className="btn primary" to="/me/practice">Practise something new</Link>
+            <Link className="btn" to="/me/practice?tab=record">All my results</Link>
           </div>
         </>
       )}

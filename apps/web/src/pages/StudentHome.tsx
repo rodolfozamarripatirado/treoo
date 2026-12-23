@@ -21,10 +21,16 @@ interface Home {
   };
 }
 
+/** "I'm not there yet" keeps the arrival question small for that class, so the rest of the page can be used from home. */
+const LATER = 'treoo.checkin.later';
+const readLater = () => { try { return sessionStorage.getItem(LATER); } catch { return null; } };
+
 /** The student's start page: one thing to do now on top, and the four parts of the app below. */
 export function StudentHome() {
   const { me } = useSession();
-  const { data, error, setData } = useLoad(() => api<Home>('/portal/home'), []);
+  const { data, error, reload, setData } = useLoad(() => api<Home>('/portal/home'), []);
+  const [later, setLater] = useState(readLater);
+  const putOff = (id: string | null) => { setLater(id); try { if (id) sessionStorage.setItem(LATER, id); else sessionStorage.removeItem(LATER); } catch { /* private browsing: it asks again */ } };
   const opinion = useLoad(() => api<{ recent: PendingOpinion[] }>('/teacher-feedback'), []);
   const arrived = useCallback((checkIn: 'at_school' | 'unverified') => setData((d) => d?.class ? { ...d, class: { ...d.class, checkIn } } : d), [setData]);
   if (error) return <ErrorNote msg={error} />;
@@ -32,22 +38,23 @@ export function StudentHome() {
 
   const first = me?.user.displayName.split(' ')[0] ?? '';
   const c = data.class;
-  const arriving = c?.canCheckIn && !c.checkIn;
+  const canArrive = !!c?.canCheckIn && !c.checkIn;
+  const arriving = canArrive && later !== c?.id;
   // Only the latest class is asked about; older ones are left alone.
   const latest = opinion.data?.recent[0];
   const pending = latest?.rating === null ? latest : undefined;
   return (
     <div className="shome">
       <section className="hello">
-        {arriving
-          ? <CheckIn sessionId={c.id} usesLocation={c.usesLocation} name={first} detail={[c.startTime ? `Class at ${c.startTime}` : 'Class today', c.roomName].filter(Boolean).join(', ')} onDone={arrived} />
+        {arriving && c
+          ? <CheckIn sessionId={c.id} usesLocation={c.usesLocation} name={first} detail={[c.startTime ? `Class at ${c.startTime}` : 'Class today', c.roomName].filter(Boolean).join(', ')} onDone={arrived} onLater={() => putOff(c.id)} onClosed={() => { putOff(c.id); reload(); }} />
           : data.daily.status === 'done' ? <AskToPractise name={first} /> : <DailyPractice name={first} d={data.daily} arrived={!!c?.checkIn && !c.attendance} />}
       </section>
       <div className="under">
         {/* Right after "I'm here", the student needs to see that it worked before anything else. */}
-        {!arriving && (pending && !c?.checkIn && !c?.attendance && !isSkipped(pending.sessionId)
+        {!arriving && (pending && !canArrive && !c?.checkIn && !c?.attendance && !isSkipped(pending.sessionId)
           ? <div className="next"><span><b>How was your class?</b><span>With {pending.teacherName.split(' ')[0]}, {fmtDate(pending.scheduledOn)}</span></span><Link className="go-s" to={`/me/opinion/${pending.sessionId}`}>Tell us</Link></div>
-          : <NextClass c={c} today={data.today} />)}
+          : <NextClass c={c} today={data.today} onArrive={canArrive ? () => { putOff(null); window.scrollTo(0, 0); } : undefined} />)}
         {!arriving && <CatchUp />}
         <nav className="four" aria-label="Treoo">
           <Link className="sky" to="/me/practice"><img src={practise} alt="" />Practise</Link>
@@ -90,7 +97,7 @@ function AskToPractise({ name }: { name: string }) {
   );
 }
 
-function NextClass({ c, today }: { c: Home['class']; today: string }) {
+function NextClass({ c, today, onArrive }: { c: Home['class']; today: string; onArrive?: () => void }) {
   if (!c) return <div className="next"><span><b>No classes coming up</b><span>Your next class will show here.</span></span></div>;
   const place = [c.roomName, c.siteName].filter(Boolean).join(', ') || c.groupName;
   const said = c.attendance === 'present' || c.attendance === 'late' ? ['You’re in class', 'Your teacher confirmed it.']
@@ -100,5 +107,5 @@ function NextClass({ c, today }: { c: Home['class']; today: string }) {
   if (said) return <div className={`next ${c.attendance && c.attendance !== 'present' && c.attendance !== 'late' ? '' : 'ok'}`} role="status"><span><b>{said[0]}</b><span>{said[1]}</span></span></div>;
   const tomorrow = new Date(`${today}T12:00:00Z`); tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   const day = c.scheduledOn === today ? 'Today' : c.scheduledOn === tomorrow.toISOString().slice(0, 10) ? 'Tomorrow' : fmtDate(c.scheduledOn);
-  return <div className="next"><span><b>{day}{c.startTime ? ` at ${c.startTime}` : ''}</b><span>{place}</span></span></div>;
+  return <div className="next"><span><b>{day}{c.startTime ? ` at ${c.startTime}` : ''}</b><span>{place}</span></span>{onArrive && <button className="go-s" onClick={onArrive}>I’m here</button>}</div>;
 }
