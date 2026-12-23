@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
+import { useLoad } from '../session';
+import type { Course } from '../pages/StudentGoals';
 import type { Profile } from '../pages/StudentProfile';
 import { ErrorNote } from './ui';
 
@@ -26,6 +28,8 @@ export function StudentGlance({ p, onAll, onChange }: { p: Profile; onAll: () =>
   const [note, setNote] = useState<string | null>(g.to ? null : '');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const goals = useLoad(() => api<{ courses: Course[] }>(`/outcomes/student/${p.student.id}`), [p.student.id]);
+  const course = goals.data?.courses.find((c) => c.total > 0);
   const taken = p.attendance.filter((a) => a.status);
   const came = taken.filter((a) => a.status === 'present' || a.status === 'late').length;
   const scored = p.topics.filter((t) => t.avgScore != null).sort((a, b) => b.avgScore! - a.avgScore!);
@@ -39,6 +43,7 @@ export function StudentGlance({ p, onAll, onChange }: { p: Profile; onAll: () =>
       <p className="muted" style={{ margin: 0 }}>{p.student.displayName}{p.groups[0] ? `, ${p.groups[0].name}` : ''}</p>
       <h1>{g.fact}</h1>
       {g.to && <Link className="btn primary wide" to={g.to}>{g.action}</Link>}
+      {course && <Link className="goal-line" to={`/students/${p.student.id}/goals`}><span><strong>{course.reached} of {course.total}</strong> course goals reached</span><span className="goal-steps" aria-hidden="true">{course.goals.map((x) => <i key={x.id} className={x.state} />)}</span></Link>}
       <dl className="facts">
         {taken.length > 0 && <div><dt>Classes</dt><dd>Came to {came} of {taken.length}</dd></div>}
         {best && <div><dt>Best at</dt><dd>{best.topic}, {best.avgScore}%</dd></div>}
