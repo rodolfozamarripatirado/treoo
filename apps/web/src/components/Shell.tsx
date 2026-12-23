@@ -5,7 +5,8 @@ import { Dialog, Logo } from './ui';
 
 const NAV = {
   teacher: [['/today', 'Today'], ['/prepare', 'Prepare'], ['/classes', 'Classes'], ['/groups', 'Groups'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress'], ['/feedback', 'My feedback']],
-  admin: [['/today', 'Today'], ['/groups', 'Groups'], ['/people', 'People'], ['/prepare', 'Lessons'], ['/classes', 'Classes'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress'], ['/academy', 'Academy']],
+  admin: [['/admin', 'Home'], ['/teachers', 'Teachers'], ['/attendance', 'Attendance'], ['/payroll', 'Payroll'], ['/hiring', 'Hiring'],
+    ['', 'School'], ['/groups', 'Groups'], ['/curriculum', 'Curriculum'], ['/classes', 'Classes'], ['/calendar', 'Calendar'], ['/progress', 'Results'], ['/prepare', 'Lessons'], ['/people', 'People'], ['/academy', 'Settings']],
   student: [['/me', 'Home'], ['/me/practice', 'Practise'], ['/me/tasks', 'Tasks'], ['/me/classes', 'Classes'], ['/me/progress', 'Progress'], ['/me/vocab', 'Vocabulary'], ['/me/calendar', 'Calendar']],
 } as const;
 
@@ -18,7 +19,7 @@ const PHONE_NAV: Record<keyof typeof NAV, readonly (readonly [string, string])[]
 };
 const MENU: Record<keyof typeof NAV, readonly (readonly [string, string])[]> = {
   teacher: [['/classes', 'Classes'], ['/prepare', 'Lessons and material'], ['/groups', 'Groups'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress'], ['/feedback', 'My feedback']],
-  admin: NAV.admin.slice(4),
+  admin: NAV.admin.slice(4).filter(([to]) => to),
   student: NAV.student,
 };
 
@@ -59,7 +60,7 @@ export function Shell() {
         <a className="brand" href="/"><Logo />Treoo</a>
         <AcademySwitch className="academy-switch" />
         <div className="nav">
-          {(mobile ? PHONE_NAV : NAV)[role].map(([to, label]) => <NavLink key={to} to={to} end={to === '/me'}>{label}</NavLink>)}
+          {(mobile ? PHONE_NAV : NAV)[role].map(([to, label]) => to ? <NavLink key={to} to={to} end={to === '/me'}>{label}</NavLink> : <span key={label} className="nav-head">{label}</span>)}
         </div>
         <div className="rail-foot">
           <div>{me?.user.displayName}</div>

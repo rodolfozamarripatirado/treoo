@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, ApiError, type Me } from './api';
+import { api, ApiError, type Group, type Me } from './api';
 
 interface SessionValue { me: Me | null; loading: boolean; refresh: () => Promise<void>; logout: () => Promise<void>; switchAcademy: (id: string) => Promise<void> }
 const SessionCtx = createContext<SessionValue | null>(null);
@@ -37,6 +37,12 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, n]);
   return { data, error, reload: () => setN((x) => x + 1), setData };
+}
+
+/** The groups this person can work in: a teacher's own groups, or every group for an administrator. */
+export function useMyGroups() {
+  const { me } = useSession();
+  return useLoad(async () => (await api<Group[]>('/groups')).filter((g) => me?.active?.role !== 'teacher' || g.teacherId === me.user.id), [me?.active?.role, me?.user.id]);
 }
 
 const PHONE = '(max-width: 860px)';

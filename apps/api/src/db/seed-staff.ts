@@ -53,6 +53,8 @@ export async function seedStaff(db: Db): Promise<boolean> {
   const today = localToday(await academyTimeZone(db, academyId));
   const day = (n: number) => new Date(Date.parse(today) + n * 86_400_000).toISOString().slice(0, 10);
   let x = 7; // Fixed sequence, so every demo has the same people and figures.
+  const said = new Map<string, number>(); // Each teacher gets every comment once, then none.
+  const nextComment = (teacher: string) => { const n = said.get(teacher) ?? 0; said.set(teacher, n + 1); return COMMENTS[n] ?? null; };
   const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647;
   const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, Math.round(n)));
 
@@ -82,13 +84,13 @@ export async function seedStaff(db: Db): Promise<boolean> {
       const lessons = await tx.insert(s.lesson).values(topics[g.level]!.map((t) => ({ academyId, ownerId: g.teacher, title: t.title, topic: t.title, level: g.level, status: 'ready' as const, curriculumTopicId: t.id }))).returning();
 
       const hired = TEACHERS.find((t) => t.id === g.teacher)!.hired;
-      const dates = Array.from({ length: 98 }, (_, i) => day(i - 91)).filter((d) => (g.days as readonly number[]).includes(new Date(d).getUTCDay()) && !(d.slice(5) >= '12-21' || d.slice(5) <= '01-01') && d >= day(hired));
+      const dates = Array.from({ length: 98 }, (_, i) => day(i - 91)).filter((d) => (g.days as readonly number[]).includes(new Date(d).getUTCDay()) && !['12-25', '01-01'].includes(d.slice(5)) && d >= day(hired));
       const past = dates.filter((d) => d < today);
       const rows = dates.map((d) => {
         const i = past.indexOf(d);
         const planned = i < 0 || (gi >= 4 && i === past.length - 1); // Two past classes left for the admin to confirm.
         const cancelled = !planned && i % 17 === 9;
-        const l = lessons[Math.min(lessons.length - 1, Math.floor((Math.max(i, 0) / Math.max(past.length, 1)) * (lessons.length - (gi % 3))))]!;
+        const l = lessons[Math.min(lessons.length - 1, Math.floor(((i < 0 ? past.length : i) / Math.max(past.length, 1)) * (lessons.length - (gi % 3))))]!;
         return { academyId, groupId, teacherId: g.teacher, lessonId: l.id, topic: l.topic, scheduledOn: d, startTime: g.from, endTime: g.to,
           status: planned ? ('planned' as const) : cancelled ? ('cancelled' as const) : ('delivered' as const), cancelledReason: cancelled ? 'Teacher training day' : null,
           deliveredAt: planned || cancelled ? null : new Date(`${d}T20:00:00Z`), publishedAt: planned || cancelled ? null : new Date(`${d}T20:00:00Z`) };
@@ -117,7 +119,7 @@ export async function seedStaff(db: Db): Promise<boolean> {
       }
       const rated = taught.slice(-4).flatMap((c) => mine.filter(() => rnd() > 0.35).map((u) => {
         const rating = clamp(g.rating + rnd() * 1.6 - 0.8, 1, 5);
-        return { academyId, sessionId: c.id, teacherId: g.teacher, studentId: u.id, rating, comment: rnd() > 0.75 ? COMMENTS[Math.floor(rnd() * COMMENTS.length)]! : null };
+        return { academyId, sessionId: c.id, teacherId: g.teacher, studentId: u.id, rating, comment: rnd() > 0.75 ? nextComment(g.teacher) : null };
       })).filter((f) => !(gi === 1 && f.sessionId === taught.at(-2)?.id));
       if (rated.length) await tx.insert(s.teacherFeedback).values(rated);
     }

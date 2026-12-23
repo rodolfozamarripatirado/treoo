@@ -116,7 +116,7 @@ export async function computePayroll(db: Db, academyId: string, month: string, t
           const n = end - start + 1;
           if (n > 0) items.push({ label: n === days ? 'Monthly pay' : `Monthly pay, ${n} of ${days} days`, amountCents: Math.round((r.amountCents * n) / days) });
         }
-        if (xMin) warnings.push(`${hours(xMin)} of other work are not paid automatically with this type of pay. Add an amount if you agreed one.`);
+        if (xMin) warnings.push(`${hours(xMin)} of other work is not paid automatically with this type of pay. Add an amount if you agreed one.`);
       }
       const noTime = cs.filter((c) => c.missingTime).length;
       if (r.unit === 'hour' && noTime) warnings.push(`${plural(noTime, 'class has', 'classes have')} no start and end time, so ${noTime === 1 ? 'it counts' : 'they count'} as 0 hours.`);

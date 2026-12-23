@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import './styles.css';
 import './student.css';
+import './admin.css';
 import { Shell } from './components/Shell';
 import { Loading } from './components/ui';
 import { SessionProvider, useSession } from './session';
@@ -33,12 +34,18 @@ import { CloseClass } from './pages/CloseClass';
 import { MyFeedback } from './pages/MyFeedback';
 import { Teach } from './pages/Teach';
 import { MarkList, StudentList } from './pages/TeacherLists';
+import { AdminHome } from './pages/admin/AdminHome';
+import { Teachers } from './pages/admin/Teachers';
+import { TeacherCard } from './pages/admin/TeacherCard';
+import { TeacherAttendance } from './pages/admin/TeacherAttendance';
+import { Payroll } from './pages/admin/Payroll';
+import { Hiring } from './pages/admin/Hiring';
 
 function Home() {
   const { me } = useSession();
   const role = me?.active?.role;
   if (!role) return <div className="sheet"><h1>No academy yet</h1><p>Your account is not linked to an academy. Ask your academy administrator to add you.</p></div>;
-  return <Navigate to={role === 'student' ? '/me' : '/today'} replace />;
+  return <Navigate to={role === 'student' ? '/me' : role === 'admin' ? '/admin' : '/today'} replace />;
 }
 
 function App() {
@@ -60,6 +67,14 @@ function App() {
         <Route path="/students/:id" element={<StudentProfile />} />
         <Route path="/me/vocab" element={<VocabLab />} />
         <Route path="/me/calendar" element={<MyCalendar />} />
+        {me.active?.role === 'admin' && <>
+          <Route path="/admin" element={<AdminHome />} />
+          <Route path="/teachers" element={<Teachers />} />
+          <Route path="/teachers/:id" element={<TeacherCard />} />
+          <Route path="/attendance" element={<TeacherAttendance />} />
+          <Route path="/payroll" element={<Payroll />} />
+          <Route path="/hiring" element={<Hiring />} />
+        </>}
         <Route path="/academy" element={<Academy />} />
         <Route path="/curriculum" element={<Curriculum />} />
         <Route path="/calendar" element={<CalendarPage />} />

@@ -204,6 +204,13 @@ export const staffRoutes: FastifyPluginAsync = async (app) => {
     return { today, classes: await workedClasses(db, c.academyId, q.from, q.to, today), entries };
   });
 
+  /** Every past class nobody marked, whatever its date. */
+  app.get('/attendance/pending', async (req) => {
+    const c = ctx(req, 'admin');
+    const today = await now(c.academyId);
+    return (await workedClasses(db, c.academyId, '2000-01-01', today, today)).filter((x) => x.state === 'to_confirm');
+  });
+
   app.put('/attendance/:id', async (req) => {
     const c = ctx(req, 'admin');
     const { id } = parse(uuidParam, req.params);
@@ -246,6 +253,9 @@ export const staffRoutes: FastifyPluginAsync = async (app) => {
     if (await run(academyId, month)) throw conflict('This month is already approved. Reopen it to make changes.');
   };
 
+  /** Someone hired later appears with nothing to pay; that is not a change. */
+  const amounts = (lines: { teacherId: string; totalCents: number }[]) => JSON.stringify(lines.filter((l) => l.totalCents).map((l) => [l.teacherId, l.totalCents]).sort());
+
   app.get('/payroll', async (req, reply) => {
     const c = ctx(req, 'admin');
     const { month, format } = parse(z.object({ month: Month, format: z.enum(['json', 'csv']).default('json') }), req.query);
@@ -266,7 +276,7 @@ export const staffRoutes: FastifyPluginAsync = async (app) => {
       month, ...shown, adjustments, status: saved ? (saved.r.paidAt ? 'paid' : 'approved') : 'open',
       approvedAt: saved?.r.approvedAt ?? null, approvedBy: saved?.approvedBy ?? null, paidAt: saved?.r.paidAt ?? null,
       /** Hours or pay changed after approval; the approved amounts stay as they were. */
-      liveTotalCents: live.totalCents, changedSince: !!saved && JSON.stringify(live.lines.map((l) => [l.teacherId, l.totalCents]).sort()) !== JSON.stringify(saved.r.lines.map((l) => [l.teacherId, l.totalCents]).sort()),
+      liveTotalCents: live.totalCents, changedSince: !!saved && amounts(live.lines) !== amounts(saved.r.lines),
     };
   });
 
