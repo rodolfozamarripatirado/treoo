@@ -5,6 +5,7 @@ import { asc, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createManualAdapter, createMockAdapter } from '../src/ai/adapter.js';
+import { createFailoverAdapter } from '../src/ai/failover.js';
 import { buildApp } from '../src/app.js';
 import { createDb } from '../src/db/client.js';
 import { runMigrations } from '../src/db/migrate.js';
@@ -197,5 +198,41 @@ describe('student AI practice', () => {
     expect((await ask(sam.headers)).statusCode).toBe(429);
     expect((await ask(lucia.headers)).statusCode).not.toBe(429);
     await shared.close();
+  });
+
+  it('lets the student check a written answer alone when both AIs fail, and never sends names or emails', async () => {
+    const sent: string[] = [];
+    const down = (async (_u: string, init: RequestInit) => { sent.push(String(init.body)); return new Response('{}', { status: 500 }); }) as unknown as typeof fetch;
+    const apiEnv = loadEnv({ NODE_ENV: 'test', AI_MODE: 'api', AI_PRIMARY_PROVIDER: 'openai', AI_PRIMARY_API_KEY: 'a', AI_PRIMARY_MODEL: 'm1', AI_BACKUP_PROVIDER: 'groq', AI_BACKUP_API_KEY: 'b', AI_BACKUP_MODEL: 'm2' });
+    const broken = await buildApp({ env, db, ai: createFailoverAdapter(apiEnv, { fetchImpl: down, sleep: async () => {} }) });
+    const lucia = await login('lucia@northbridge.demo');
+    const s = await createSession(lucia, 'talking about my week');
+    const item = (await itemsOf(s.id))[60]!;
+    const url = `/api/portal/practice/${s.id}/items/${item.id}/answer`;
+    const answer = 'My name is Lucía and I sit next to Tomás. Write to me at lucia@northbridge.demo.';
+
+    const failed = await broken.inject({ method: 'POST', url, payload: { answer }, headers: lucia.headers });
+    expect(failed.statusCode).toBe(503);
+    expect(failed.json().error).toMatchObject({ code: 'ai_unavailable', details: { modelAnswer: item.modelAnswer, explanation: item.explanation } });
+    expect(sent.length).toBe(4);
+    for (const body of sent) expect(body).not.toMatch(/luc[ií]a|tom[aá]s|northbridge/i);
+    expect(sent[0]).toContain('Person_1');
+
+    const own = await broken.inject({ method: 'POST', url, payload: { answer, selfScore: 0.5 }, headers: lucia.headers });
+    expect(own.statusCode, own.body).toBe(201);
+    expect(own.json()).toMatchObject({ score: 0.5, answer, feedback: 'You checked this answer yourself.' });
+    expect((await broken.inject({ method: 'POST', url: '/api/portal/practice', payload: { topic: 'phrasal verbs' }, headers: lucia.headers })).statusCode).toBe(503);
+
+    // The teacher's words go out without names too, and the teacher can carry on by hand.
+    sent.length = 0;
+    const ana = await login('ana@northbridge.demo');
+    const plan = await broken.inject({ method: 'POST', url: '/api/ai/class-plan', payload: { topic: 'Past simple', totalMinutes: 60, request: 'Tomás and lucia need more help' }, headers: ana.headers });
+    expect(plan.statusCode).toBe(503);
+    expect(plan.json().error.message).toBe('The AI is not answering right now. You can still write the class yourself.');
+    expect(sent.length).toBeGreaterThan(0);
+    for (const body of sent) expect(body).not.toMatch(/luc[ií]a|tom[aá]s/i);
+    const asked = await broken.inject({ method: 'POST', url: '/api/assistant/ask', payload: { text: 'How is Tomás doing?' }, headers: ana.headers });
+    expect(asked.json()).toMatchObject({ action: 'Open' });
+    await broken.close();
   });
 });

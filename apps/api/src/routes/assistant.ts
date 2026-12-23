@@ -7,6 +7,7 @@ import { ctx, type Ctx } from '../auth/context.js';
 import { appUser, assignment, attempt, classSession, enrollment, exercise, studentGroup } from '../db/schema.js';
 import { getManagedGroup } from '../lib/access.js';
 import { HttpError, badRequest, notFound } from '../lib/errors.js';
+import { hiderFor } from '../lib/privacy.js';
 import { academyTimeZone } from '../lib/schedule.js';
 import { parse, reqText, uuidParam } from '../lib/validate.js';
 
@@ -39,7 +40,8 @@ export const assistantRoutes: FastifyPluginAsync = async (app) => {
     const es = isSpanish(text);
     const say = (en: string, esText: string) => (es ? esText : en);
     let intent: Intent, origin: string | null = null;
-    try { const r = await ai.runTask(intentTask(text)); intent = r.result; origin = r.origin; }
+    const people = await hiderFor(db, c);
+    try { const r = await ai.runTask(intentTask(text, people.hide(text))); intent = people.show(r.result); origin = r.origin; }
     catch (e) { if (!(e instanceof AiUnavailableError)) throw e; intent = intentByWords(text); }
 
     const students = (await db.execute<{ id: string; displayName: string }>(sql`
@@ -101,7 +103,9 @@ export const assistantRoutes: FastifyPluginAsync = async (app) => {
     const roster = await db.select({ id: appUser.id, displayName: appUser.displayName }).from(enrollment)
       .innerJoin(appUser, eq(appUser.id, enrollment.studentId)).where(and(eq(enrollment.groupId, s.groupId), eq(enrollment.academyId, c.academyId)));
     try {
-      const { result, origin } = await ai.runTask(closeTask(text, s.topic));
+      const people = await hiderFor(db, c);
+      const { result: marked, origin } = await ai.runTask(closeTask(text, s.topic && people.hide(s.topic), people.hide(text)));
+      const result = people.show(marked);
       const attendance: Record<string, 'absent' | 'late'> = {};
       const unknown: string[] = [];
       for (const status of ['late', 'absent'] as const) {
@@ -151,10 +155,11 @@ export const assistantRoutes: FastifyPluginAsync = async (app) => {
     await getManagedGroup(db, c, row.g.id);
     if (typeof row.at.answer !== 'string') throw badRequest('Only written answers need a mark.');
     try {
-      const r = await ai.evaluatePracticeAnswer({
+      const people = await hiderFor(db, c);
+      const r = people.show(await ai.evaluatePracticeAnswer({
         topic: row.ex.topic ?? 'General English', cefr: row.g.level ?? 'B1', skill: row.ex.topic ?? 'Writing', type: row.ex.type, prompt: row.ex.prompt,
-        modelAnswer: typeof row.ex.correctAnswer === 'string' ? row.ex.correctAnswer : null, answer: row.at.answer,
-      });
+        modelAnswer: typeof row.ex.correctAnswer === 'string' ? row.ex.correctAnswer : null, answer: people.hide(row.at.answer),
+      }));
       const end = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
       const comment = [r.strengths[0] && `Went well: ${end(r.strengths[0])}`, r.weaknesses[0] && `Next: ${end(r.weaknesses[0])}`].filter(Boolean).join(' ') || r.feedback;
       return { score: Math.round(r.score * row.ex.points * 2) / 2, comment, origin: r.origin };

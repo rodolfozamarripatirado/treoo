@@ -6,6 +6,7 @@ import { ctx, type Ctx } from '../auth/context.js';
 import type { Db } from '../db/client.js';
 import { practiceAnswer, practiceItem, practiceSession } from '../db/schema.js';
 import { HttpError, badRequest, notFound } from '../lib/errors.js';
+import { hiderFor } from '../lib/privacy.js';
 import { parse } from '../lib/validate.js';
 import { gapAnswers, maskPrompt } from './exercises.js';
 
@@ -109,7 +110,7 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
   const { db, ai } = app.svc;
 
   const requireAi = (e: unknown): never => {
-    if (e instanceof AiUnavailableError) throw new HttpError(503, 'ai_unavailable', `${e.message} Practice needs the AI; try again when it is available.`);
+    if (e instanceof AiUnavailableError) throw new HttpError(503, 'ai_unavailable', `${e.message} Try again in a few minutes. The sets you already started and your homework still work.`);
     throw e;
   };
 
@@ -117,35 +118,37 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
   app.post('/practice', { config: { rateLimit: { max: 6, timeWindow: '5 minutes', keyGenerator: perStudent } } }, async (req, reply) => {
     const c = ctx(req, 'student');
     const { topic } = parse(z.object({ topic: z.string().trim().min(3, 'Describe what you want to practise.').max(600, 'Keep the topic under 600 characters.') }), req.body);
-    const rows: GeneratedRow[] = [];
+    let rows: GeneratedRow[] = [];
     const seen = new Set<string>();
     let origin: string | null = null;
-    let position = 0;
     try {
-      for (const stage of PRACTICE_STAGES) {
-        let got = 0;
+      const people = await hiderFor(db, c);
+      const asked = people.hide(topic);
+      // The five stages are written at the same time: one after another, a real AI needs minutes.
+      const stages = await Promise.all(PRACTICE_STAGES.map(async (stage) => {
+        const mine: GeneratedRow[] = [];
         let attempts = 0;
-        while (got < stage.count && attempts < 3) {
+        while (mine.length < stage.count && attempts < 3) {
           attempts++;
           const res = await ai.generatePractice({
-            topic, stage: stage.key, cefr: stage.cefr, type: stage.type,
-            count: stage.count - got, difficulty: stage.difficulty, offset: got,
+            topic: asked, stage: stage.key, cefr: stage.cefr, type: stage.type,
+            count: stage.count - mine.length, difficulty: stage.difficulty, offset: mine.length,
           });
           origin ??= res.origin;
-          for (const raw of res.items) {
-            if (got >= stage.count) break;
-            const item = toGenerated(raw, stage, position, topic);
+          for (const raw of people.show(res.items)) {
+            if (mine.length >= stage.count) break;
+            const item = toGenerated(raw, stage, 0, topic);
             if (!item) continue;
             const key = (item.type === 'gap_fill' ? maskPrompt(item.prompt) : item.prompt).toLowerCase();
             if (seen.has(key)) continue;
             seen.add(key);
-            rows.push(item);
-            got++;
-            position++;
+            mine.push(item);
           }
         }
-        if (got < stage.count) throw new HttpError(503, 'ai_incomplete', 'The AI did not return enough valid exercises. Please try again.');
-      }
+        if (mine.length < stage.count) throw new HttpError(503, 'ai_incomplete', 'The AI did not return enough valid exercises. Please try again.');
+        return mine;
+      }));
+      rows = stages.flat().map((r, position) => ({ ...r, position }));
     } catch (e) {
       if (e instanceof HttpError) throw e;
       requireAi(e);
@@ -254,7 +257,7 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
       : item.type === 'gap_fill'
         ? z.array(z.string().trim().max(200)).length(gaps.length, `Fill in all ${gaps.length} gaps.`)
         : z.string().trim().min(1, 'Write your answer.').max(2000);
-    const { answer } = parse(z.object({ answer: schema }), req.body);
+    const { answer, selfScore } = parse(z.object({ answer: schema, selfScore: z.union([z.literal(0), z.literal(0.5), z.literal(1)]).optional() }), req.body);
 
     let score: number;
     let feedback = '';
@@ -269,18 +272,23 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
       const right = gaps.filter((alts, i) => alts.some((alt) => norm(alt) === norm(given[i] ?? ''))).length;
       score = clamp01(right / Math.max(1, gaps.length));
       feedback = `You filled ${right} of ${gaps.length} gaps correctly.`;
+    } else if (selfScore !== undefined) {
+      score = selfScore;
+      feedback = 'You checked this answer yourself.';
     } else {
       try {
-        const ev = await ai.evaluatePracticeAnswer({
-          topic: session.topic, cefr: item.cefr, skill: item.skill, type: item.type, prompt: item.prompt,
-          modelAnswer: item.modelAnswer, answer: answer as string,
-        });
+        const people = await hiderFor(db, c);
+        const ev = people.show(await ai.evaluatePracticeAnswer({
+          topic: people.hide(session.topic), cefr: item.cefr, skill: people.hide(item.skill), type: item.type, prompt: people.hide(item.prompt),
+          modelAnswer: item.modelAnswer && people.hide(item.modelAnswer), answer: people.hide(answer as string),
+        }));
         score = clamp01(ev.score);
         feedback = ev.feedback;
         strengths = ev.strengths;
         weaknesses = ev.weaknesses;
       } catch (e) {
-        requireAi(e);
+        // Without the AI the student compares with the model answer and carries on.
+        if (e instanceof AiUnavailableError) throw new HttpError(503, 'ai_unavailable', 'The AI can’t check this one right now. Compare your answer with the example and choose how it went.', { modelAnswer: item.modelAnswer, explanation: item.explanation });
         throw e;
       }
     }
@@ -298,7 +306,7 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
       const accuracy = totalAttempts ? results.reduce((sum, r) => sum + r.accuracy * r.attempts, 0) / totalAttempts : 0;
       let summary: PracticeSummary;
       try {
-        summary = PracticeSummarySchema.parse((await ai.summarisePractice({ topic: session.topic, results, totals: { answered: n, accuracy } })).summary);
+        summary = PracticeSummarySchema.parse((await ai.summarisePractice({ topic: (await hiderFor(db, c)).hide(session.topic), results, totals: { answered: n, accuracy } })).summary);
       } catch {
         summary = fallbackSummary(session.topic, results, accuracy);
       }

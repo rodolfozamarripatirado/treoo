@@ -4,7 +4,7 @@ import { api, type Material } from '../api';
 import { ErrorNote, Loading, useToast } from '../components/ui';
 import { useLoad } from '../session';
 
-type AiStatus = { mode: 'manual' | 'mock' | 'ollama' | 'openrouter'; available: boolean; detail: string };
+type AiStatus = { mode: 'manual' | 'mock' | 'ollama' | 'openrouter' | 'api'; available: boolean; detail: string };
 
 const STATUS_TEXT: Record<Material['extractionStatus'], string> = {
   none: 'Not extracted yet',
