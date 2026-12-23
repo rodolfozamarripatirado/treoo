@@ -128,7 +128,7 @@ export const portalRoutes: FastifyPluginAsync = async (app) => {
     const c = ctx(req, 'student');
     const rows = await sharedMaterials(c);
     const seen = new Set<string>();
-    return rows.filter((r) => !seen.has(r.id) && seen.add(r.id)).map(({ storageKey: _k, mimeType: _m, ...r }) => r);
+    return rows.filter((r) => !seen.has(r.id) && seen.add(r.id)).map(({ storageKey: _k, mimeType, ...r }) => ({ ...r, isImage: !!mimeType?.startsWith('image/') }));
   });
 
   app.get('/materials/:id/original', async (req, reply) => {

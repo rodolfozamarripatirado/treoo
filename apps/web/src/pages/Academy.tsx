@@ -3,7 +3,7 @@ import { api } from '../api';
 import { ErrorNote, Loading, useToast } from '../components/ui';
 import { useLoad } from '../session';
 
-interface Site { id: string; name: string; address: string | null; groups: number }
+interface Site { id: string; name: string; address: string | null; groups: number; hasLocation: boolean; checkInRadiusM: number }
 interface Report { month: string; rule: string; active: number; enrolled: number; students: { id: string; displayName: string; email: string; classesAttended: number; groups: string }[] }
 
 export function Academy() {
@@ -18,6 +18,19 @@ export function Academy() {
   const report = useLoad(() => api<Report>(`/academy/billing/active-students?month=${month}`), [month]);
   const [err, setErr] = useState<string | null>(null);
   const { toast, node } = useToast();
+  const [locating, setLocating] = useState<string | null>(null);
+  const setHere = (id: string) => {
+    if (!navigator.geolocation) { setErr('This browser cannot read your location.'); return; }
+    setLocating(id); setErr(null);
+    navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+      try {
+        // A laptop without GPS can be off by kilometres; saving that would lock every student out.
+        if (coords.accuracy > 100) throw new Error(`Your position is only accurate to ${Math.round(coords.accuracy)} m. Try again on a phone, near a window.`);
+        await api(`/academy/sites/${id}/location`, { method: 'PUT', body: { latitude: coords.latitude, longitude: coords.longitude } });
+        sites.reload(); toast('Location saved');
+      } catch (e) { setErr((e as Error).message); } finally { setLocating(null); }
+    }, () => { setErr('Treoo could not read your location. Allow it in your browser and try again.'); setLocating(null); }, { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 });
+  };
   return (
     <>
       <div className="page-head"><div><h1>Academy</h1><p className="muted">Sites and the monthly count of active students.</p></div></div>
@@ -42,6 +55,10 @@ export function Academy() {
           <h2 style={{ margin: 0 }}>Sites</h2>
           <ErrorNote msg={err} />
           {!sites.data ? <Loading /> : sites.data.map((s) => <div key={s.id} className="today-row"><span><strong>{s.name}</strong><span className="muted small"> {s.address}</span></span><span className="muted small">{s.groups} groups</span></div>)}
+          <h3 style={{ margin: '8px 0 0' }}>Student check-in</h3>
+          <p className="muted small" style={{ margin: 0 }}>Set each site’s location while you are there. Students can then check in when they arrive, and the teacher confirms.</p>
+          {(sites.data ?? []).map((s) => <div key={s.id} className="today-row"><span>{s.name}<span className="muted small"> {s.hasLocation ? `Location set, ${s.checkInRadiusM} m around` : 'No location yet'}</span></span>
+            <button className="btn" disabled={locating !== null} onClick={() => setHere(s.id)}>{locating === s.id ? 'Finding…' : s.hasLocation ? 'Update to here' : 'I’m here now'}</button></div>)}
           <div className="grid-2">
             <label className="field">Name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
             <label className="field">Address<input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></label>

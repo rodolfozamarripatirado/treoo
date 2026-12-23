@@ -6,19 +6,20 @@ import { Dialog, Logo } from './ui';
 const NAV = {
   teacher: [['/today', 'Today'], ['/prepare', 'Prepare'], ['/classes', 'Classes'], ['/groups', 'Groups'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress'], ['/feedback', 'My feedback']],
   admin: [['/today', 'Today'], ['/groups', 'Groups'], ['/people', 'People'], ['/prepare', 'Lessons'], ['/classes', 'Classes'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress'], ['/academy', 'Academy']],
-  student: [['/me', 'My classes'], ['/me/tasks', 'Tasks'], ['/me/practice', 'Practice'], ['/me/vocab', 'Vocabulary'], ['/me/calendar', 'Calendar'], ['/me/progress', 'My progress']],
+  student: [['/me', 'Home'], ['/me/practice', 'Practise'], ['/me/tasks', 'Tasks'], ['/me/classes', 'Classes'], ['/me/progress', 'Progress'], ['/me/vocab', 'Vocabulary'], ['/me/calendar', 'Calendar']],
 } as const;
 
 /** On a phone the teacher works from the start page, so there is no bar; everything else is in the menu. */
 const PHONE_NAV: Record<keyof typeof NAV, readonly (readonly [string, string])[]> = {
   teacher: [],
   admin: NAV.admin.slice(0, 4),
-  student: NAV.student,
+  // The student's home already shows the four parts of the app, so there is no second menu below.
+  student: [],
 };
 const MENU: Record<keyof typeof NAV, readonly (readonly [string, string])[]> = {
   teacher: [['/classes', 'Classes'], ['/prepare', 'Lessons and material'], ['/groups', 'Groups'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress'], ['/feedback', 'My feedback']],
   admin: NAV.admin.slice(4),
-  student: [],
+  student: NAV.student,
 };
 
 function AcademySwitch({ className }: { className?: string }) {
@@ -35,6 +36,7 @@ export function Shell() {
   const { me, logout } = useSession();
   const role = me?.active?.role ?? 'student';
   const { pathname } = useLocation();
+  const home = { teacher: '/today', student: '/me', admin: null }[role];
   const navType = useNavigationType();
   const mobile = useMobile();
   const [menu, setMenu] = useState(false);
@@ -44,7 +46,7 @@ export function Shell() {
   useEffect(() => { if (navType === 'PUSH') window.scrollTo(0, 0); }, [pathname, navType]);
   return (
     <div className={`shell shell-${role}`}>
-      <header className="topbar-mobile">{role === 'teacher' && pathname !== '/today' ? <Link className="home-link" to="/today"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Home</Link> : <span className="row"><Logo size={24} /><strong>Treoo</strong></span>}<button className="menu-btn" onClick={() => setMenu(true)}>Menu</button></header>
+      <header className="topbar-mobile">{home && pathname !== home ? <Link className="home-link" to={home}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Home</Link> : <span className="row"><Logo size={24} /><strong>Treoo</strong></span>}<button className="menu-btn" onClick={() => setMenu(true)}>Menu</button></header>
       <Dialog open={menu} onClose={() => setMenu(false)} label="Menu">
         <div className="menu">
           <div className="row" style={{ justifyContent: 'space-between' }}><strong>{me?.user.displayName}</strong><button className="btn quiet" onClick={() => setMenu(false)}>Close</button></div>

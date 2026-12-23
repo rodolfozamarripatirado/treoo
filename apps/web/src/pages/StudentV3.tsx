@@ -9,7 +9,7 @@ import { KIND_LABEL, agenda, type CalEvent } from './Calendar';
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
 export function MyCalendar() {
-  const from = addDays(today(), -7); const to = addDays(today(), 56);
+  const from = today(); const to = addDays(today(), 56);
   const { data, error, reload } = useLoad(() => api<{ classes: { id: string; scheduledOn: string; startTime: string | null; endTime: string | null; status: string; cancelledReason: string | null; topic: string | null; groupName: string; published: boolean }[]; due: { id: string; dueOn: string; prompt: string }[]; events: CalEvent[] }>(`/portal/calendar?from=${from}&to=${to}`), []);
   const [err, setErr] = useState<string | null>(null);
   const { toast, node } = useToast();
@@ -27,7 +27,7 @@ export function MyCalendar() {
   };
   return (
     <>
-      <div className="page-head"><div><h1>Calendar</h1><p className="muted">Your classes, task deadlines, holidays and academy events.</p></div></div>
+      <h1>Calendar</h1>
       <ErrorNote msg={err} />
       {items.length === 0 ? <p className="muted">Nothing coming up.</p> : agenda(items).map(([date, list]) => (
         <section key={date}>
@@ -81,7 +81,7 @@ export function ReviewMistakes() {
 }
 
 export function Library() {
-  const { data, error } = useLoad(() => api<{ id: string; title: string; source: string | null; text: string | null; hasOriginal: boolean; sessionId: string; scheduledOn: string; topic: string | null; groupName: string }[]>('/portal/library'), []);
+  const { data, error } = useLoad(() => api<{ id: string; title: string; source: string | null; text: string | null; hasOriginal: boolean; isImage: boolean; sessionId: string; scheduledOn: string; topic: string | null; groupName: string }[]>('/portal/library'), []);
   const [open, setOpen] = useState<string | null>(null);
   if (error) return <ErrorNote msg={error} />;
   if (!data) return <Loading />;
@@ -93,7 +93,8 @@ export function Library() {
           <div className="row" style={{ justifyContent: 'space-between' }}><div><strong>{m.title}</strong><div className="muted small">{[m.topic, fmtDate(m.scheduledOn), m.source].filter(Boolean).join(', ')}</div></div>
             <button className="btn quiet" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>{open === m.id ? 'Close' : 'Open'}</button></div>
           {open === m.id && (<>
-            {m.hasOriginal && <img src={`/api/portal/materials/${m.id}/original`} alt={`Original of ${m.title}`} style={{ maxWidth: '100%', borderRadius: 8, border: '1px solid var(--rule)' }} />}
+            {m.hasOriginal && !m.isImage && <a className="btn" href={`/api/portal/materials/${m.id}/original`} download={m.title}>Download the original</a>}
+            {m.hasOriginal && m.isImage && <img src={`/api/portal/materials/${m.id}/original`} alt={`Original of ${m.title}`} style={{ maxWidth: '100%', borderRadius: 8, border: '1px solid var(--rule)' }} />}
             {m.text && <div className="source-text">{m.text}</div>}
           </>)}
         </article>
@@ -108,8 +109,7 @@ export function GoalsAndAssessments() {
   const [text, setText] = useState(''); const [date, setDate] = useState('');
   return (
     <>
-      <section className="sheet stack" style={{ marginTop: 16 }}>
-        <h2 style={{ margin: 0 }}>My goals</h2>
+      <details className="sheet more"><summary className="summary-head">My goals</summary><div className="stack">
         {(goals.data ?? []).map((g) => (
           <div key={g.id} className="row" style={{ justifyContent: 'space-between' }}>
             <label className="check"><input type="checkbox" checked={!!g.doneAt} onChange={async () => { await api(`/portal/goals/${g.id}`, { method: 'PUT', body: { done: !g.doneAt } }); goals.reload(); }} />
@@ -121,11 +121,12 @@ export function GoalsAndAssessments() {
           <label className="field" style={{ flex: 1, minWidth: 200 }}>New goal<input value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Watch one film a week in English" /></label>
           <label className="field" style={{ width: 170 }}>By<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
           <button className="btn" disabled={!text.trim()} onClick={async () => { await api('/portal/goals', { body: { text, targetDate: date || null } }); setText(''); setDate(''); goals.reload(); }}>Add goal</button>
-        </div>
-      </section>
-      <h2 style={{ marginTop: 24 }}>Assessments</h2>
+        </div></div>
+      </details>
+      <details className="sheet more"><summary className="summary-head">My assessments</summary>
       <p className="muted small">CEFR levels here are estimates from your academy’s assessments, not official certificates.</p>
       {assessments.data ? <AssessmentList items={assessments.data} /> : <Loading />}
+      </details>
     </>
   );
 }

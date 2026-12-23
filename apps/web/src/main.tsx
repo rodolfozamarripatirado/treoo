@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import './styles.css';
+import './student.css';
 import { Shell } from './components/Shell';
 import { Loading } from './components/ui';
 import { SessionProvider, useSession } from './session';
@@ -16,6 +17,8 @@ import { Groups, GroupDetail } from './pages/Groups';
 import { People } from './pages/People';
 import { Progress } from './pages/Progress';
 import { MyClasses, MyClass, MyTasks, MyProgress } from './pages/Student';
+import { StudentHome } from './pages/StudentHome';
+import { StudentOpinion } from './pages/StudentOpinion';
 import { Today } from './pages/Today';
 import { StudentProfile } from './pages/StudentProfile';
 import { LessonPrint } from './pages/LessonPrint';
@@ -73,7 +76,9 @@ function App() {
         <Route path="/groups/:id" element={<GroupDetail />} />
         <Route path="/people" element={<People />} />
         <Route path="/progress" element={<Progress />} />
-        <Route path="/me" element={<MyClasses />} />
+        <Route path="/me" element={<StudentHome />} />
+        <Route path="/me/opinion/:id" element={<StudentOpinion />} />
+        <Route path="/me/classes" element={<MyClasses />} />
         <Route path="/me/classes/:id" element={<MyClass />} />
         <Route path="/me/tasks" element={<MyTasks />} />
         <Route path="/me/practice" element={<Practice />} />
