@@ -439,3 +439,4 @@ label.field.inline input { width: 90px; text-align: center; }
 .goal-steps i { flex: 1; height: 12px; border-radius: 4px; background: #dfe3f1; }
 .goal-steps i.reached { background: #2fa866; } .goal-steps i.practising { background: #ffd84d; }
 .goal-edit { padding: 0 0 18px; }
+.goal-wide .goal-line { margin: 0 0 18px; }

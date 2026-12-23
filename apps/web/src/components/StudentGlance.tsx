@@ -23,13 +23,23 @@ function glance(p: Profile): { fact: string; to?: string; action?: string } {
   return { fact: `${name} is doing fine.` };
 }
 
+/** Real progress: the goals of the course a teacher confirmed. Absent when the group has no goals. */
+export function GoalLine({ studentId }: { studentId: string }) {
+  const goals = useLoad(() => api<{ courses: Course[] }>(`/outcomes/student/${studentId}`), [studentId]);
+  const courses = goals.data?.courses.filter((c) => c.total > 0) ?? [];
+  return courses.map((c) => (
+    <Link key={c.groupId} className="goal-line" to={`/students/${studentId}/goals`}>
+      <span><strong>{c.reached} of {c.total}</strong> course goals reached{courses.length > 1 ? `, ${c.groupName}` : ''}</span>
+      <span className="goal-steps" aria-hidden="true">{c.goals.map((x) => <i key={x.id} className={x.state} />)}</span>
+    </Link>
+  ));
+}
+
 export function StudentGlance({ p, onAll, onChange }: { p: Profile; onAll: () => void; onChange: () => void }) {
   const g = glance(p);
   const [note, setNote] = useState<string | null>(g.to ? null : '');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const goals = useLoad(() => api<{ courses: Course[] }>(`/outcomes/student/${p.student.id}`), [p.student.id]);
-  const course = goals.data?.courses.find((c) => c.total > 0);
   const taken = p.attendance.filter((a) => a.status);
   const came = taken.filter((a) => a.status === 'present' || a.status === 'late').length;
   const scored = p.topics.filter((t) => t.avgScore != null).sort((a, b) => b.avgScore! - a.avgScore!);
@@ -43,7 +53,7 @@ export function StudentGlance({ p, onAll, onChange }: { p: Profile; onAll: () =>
       <p className="muted" style={{ margin: 0 }}>{p.student.displayName}{p.groups[0] ? `, ${p.groups[0].name}` : ''}</p>
       <h1>{g.fact}</h1>
       {g.to && <Link className="btn primary wide" to={g.to}>{g.action}</Link>}
-      {course && <Link className="goal-line" to={`/students/${p.student.id}/goals`}><span><strong>{course.reached} of {course.total}</strong> course goals reached</span><span className="goal-steps" aria-hidden="true">{course.goals.map((x) => <i key={x.id} className={x.state} />)}</span></Link>}
+      <GoalLine studentId={p.student.id} />
       <dl className="facts">
         {taken.length > 0 && <div><dt>Classes</dt><dd>Came to {came} of {taken.length}</dd></div>}
         {best && <div><dt>Best at</dt><dd>{best.topic}, {best.avgScore}%</dd></div>}
