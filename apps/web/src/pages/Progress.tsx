@@ -18,10 +18,10 @@ export function Progress() {
       <div className="page-head"><div><h1>{me?.active?.role === 'admin' ? 'Results' : 'Progress'}</h1><p className="muted">Attendance and task results per group. Open a group for the detail by student and topic.</p></div></div>
       <ErrorNote msg={error} />
       {!data ? <Loading /> : data.length === 0 ? <p className="muted">No groups yet.</p> : (
-        <div className="table-wrap"><table className="data">
+        <div className="table-wrap"><table className="data table-stack">
           <thead><tr><th>Group</th>{admin && <th>Teacher</th>}<th>Students</th><th>Classes taught</th><th>Attendance</th><th>Task average</th></tr></thead>
           <tbody>{data.map((g) => (
-            <tr key={g.id}><td><Link to={`/groups/${g.id}`}>{g.name}</Link>{g.level && <span className="muted small"> {g.level}</span>}</td>{admin && <td>{g.teacherName ?? '—'}</td>}<td>{g.students}</td><td>{g.classesDelivered}</td><td><Meter v={g.attendanceRate} /></td><td><Meter v={g.avgScore} /></td></tr>
+            <tr key={g.id}><td><Link to={`/groups/${g.id}`}>{g.name}</Link>{g.level && <span className="muted small"> {g.level}</span>}</td>{admin && <td data-label="Teacher">{g.teacherName ?? '—'}</td>}<td data-label="Students">{g.students}</td><td data-label="Classes taught">{g.classesDelivered}</td><td data-label="Attendance"><Meter v={g.attendanceRate} /></td><td data-label="Task average"><Meter v={g.avgScore} /></td></tr>
           ))}</tbody>
         </table></div>
       )}

@@ -487,5 +487,9 @@ label.field.inline input { width: 90px; text-align: center; }
   .answers thead { display: none; } .answers, .answers tbody, .answers tr, .answers td { display: block; }
   .answers tr { padding: 12px 14px; border-top: 1px solid var(--rule); } .answers tr:first-child { border-top: 0; }
   .answers td { padding: 2px 0; border: 0; } .answers td:first-child { color: var(--ink-soft); }
+  .table-stack thead { display: none; } .table-stack, .table-stack tbody, .table-stack tr, .table-stack td { display: block; }
+  .table-stack tr { padding: 12px 14px; border-top: 1px solid var(--rule); } .table-stack tr:first-child { border-top: 0; }
+  .table-stack td { padding: 2px 0; border: 0; } .table-stack td:first-child { font-weight: 700; }
+  .table-stack td[data-label] { display: flex; justify-content: space-between; gap: 12px; } .table-stack td[data-label]::before { content: attr(data-label); color: var(--ink-soft); }
 }
 @media (max-width: 860px) { .data .meter { display: none; } }

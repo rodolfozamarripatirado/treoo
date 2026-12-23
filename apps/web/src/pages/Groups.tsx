@@ -151,8 +151,8 @@ export function GroupDetail() {
       {progress.data && progress.data.students.length > 0 && (
         <section style={{ marginTop: 20 }}>
           <h2>Attendance and results</h2>
-          <div className="table-wrap"><table className="data"><thead><tr><th>Student</th><th>Present</th><th>Late</th><th>Absent</th><th>Excused</th><th>Average</th></tr></thead><tbody>
-            {progress.data.students.map((s) => <tr key={s.id}><td><Link to={`/students/${s.id}`}>{s.displayName}</Link></td><td>{s.present}</td><td>{s.late}</td><td>{s.absent}</td><td>{s.excused}</td><td>{s.avgScore == null ? '—' : `${s.avgScore}%`}</td></tr>)}
+          <div className="table-wrap"><table className="data table-stack"><thead><tr><th>Student</th><th>Present</th><th>Late</th><th>Absent</th><th>Excused</th><th>Average</th></tr></thead><tbody>
+            {progress.data.students.map((s) => <tr key={s.id}><td><Link to={`/students/${s.id}`}>{s.displayName}</Link></td><td data-label="Present">{s.present}</td><td data-label="Late">{s.late}</td><td data-label="Absent">{s.absent}</td><td data-label="Excused">{s.excused}</td><td data-label="Average">{s.avgScore == null ? '—' : `${s.avgScore}%`}</td></tr>)}
           </tbody></table></div>
         </section>
       )}
