@@ -43,7 +43,8 @@ export function StudentHome() {
           : <AskToPractise name={first} />}
       </section>
       <div className="under">
-        {!arriving && (pending && !isSkipped(pending.sessionId)
+        {/* Right after "I'm here", the student needs to see that it worked before anything else. */}
+        {!arriving && (pending && !c?.checkIn && !c?.attendance && !isSkipped(pending.sessionId)
           ? <div className="next"><span><b>How was your class?</b><span>With {pending.teacherName.split(' ')[0]}, {fmtDate(pending.scheduledOn)}</span></span><Link className="go-s" to={`/me/opinion/${pending.sessionId}`}>Tell us</Link></div>
           : <NextClass c={c} today={data.today} />)}
         <nav className="four" aria-label="Treoo">

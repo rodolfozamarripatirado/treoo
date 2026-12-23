@@ -307,7 +307,8 @@ function PlanClass({ storeKey, topic, about, lessonId, level, heading, picker, l
           <LengthField length={length} onChange={setLength} />
           {draft && !locked && <label className="field">Your students will<textarea rows={2} maxLength={500} value={free.goal} placeholder={topic?.objective ?? ''} onChange={(e) => { setFree({ ...free, goal: e.target.value }); change({ ...draft, goal: e.target.value }); }} /></label>}
           {draft && <label className="field">How you’ll know they got it<textarea rows={2} maxLength={500} disabled={locked} value={draft.plan.goalCheck} onChange={(e) => change({ ...draft, plan: { ...draft.plan, goalCheck: e.target.value } })} /></label>}
-          <Link to="/prepare">Your lessons and material</Link>
+          <Link to="/library">Start from one of my sheets</Link>
+          <Link to="/prepare">Your lessons</Link>
         </div>
       </details>
     </>

@@ -1,33 +1,32 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { hashPassword } from '../auth/password.js';
 import { loadEnv } from '../env.js';
 import { addMonths, computePayroll } from '../lib/staff.js';
 import { academyTimeZone, localToday } from '../lib/schedule.js';
 import { createDb, type Db } from './client.js';
 import * as s from './schema.js';
-import { DEMO_PASSWORD, IDS } from './seed.js';
+import { demoId, demoWorld, IDS as DEMO_IDS, keysOf, shiftDay, type World } from './seed.js';
 
 /**
  * Fictitious history for the administration screens: more teachers, groups, students and three months of
  * classes. Adds to the demo academy without touching what `seed` created, and does nothing the second time.
  */
-const id = (prefix: string, n: number) => `${prefix}-0000-4000-8000-${String(n).padStart(12, '0')}`;
-export const STAFF_IDS = { priya: id('21000000', 1), marcos: id('21000000', 2), chloe: id('21000000', 3) };
+export const STAFF_IDS = { priya: demoId('21000000', 1), marcos: demoId('21000000', 2), chloe: demoId('21000000', 3) };
 
-const TEACHERS = [
-  { id: IDS.ana, years: 9, level: 'C2', certs: ['CELTA', 'Delta Module 1'], hired: -900, unit: 'hour', cents: 2400, specialties: 'Grammar and exam classes', obs: [4, 5, 4, 4, 5] },
-  { id: IDS.alex, years: 4, level: 'Native', certs: ['CELTA'], hired: -500, unit: 'hour', cents: 2100, specialties: 'Conversation', obs: [3, 4, 5, 3, 4] },
+const TEACHER_ROWS = [
+  { id: DEMO_IDS.ana, years: 9, level: 'C2', certs: ['CELTA', 'Delta Module 1'], hired: -900, unit: 'hour', cents: 2400, specialties: 'Grammar and exam classes', obs: [4, 5, 4, 4, 5] },
+  { id: DEMO_IDS.alex, years: 4, level: 'Native', certs: ['CELTA'], hired: -500, unit: 'hour', cents: 2100, specialties: 'Conversation', obs: [3, 4, 5, 3, 4] },
   { id: STAFF_IDS.priya, name: 'Priya Shah', email: 'priya@northbridge.demo', years: 12, level: 'Native', certs: ['Delta', 'MA TESOL'], hired: -1400, unit: 'month', cents: 195000, specialties: 'Exam preparation', obs: [5, 5, 4, 5, 5] },
   { id: STAFF_IDS.marcos, name: 'Marcos Vidal', email: 'marcos@northbridge.demo', years: 2, level: 'C1', certs: ['TEFL 120 h'], hired: -150, unit: 'class', cents: 2200, specialties: 'Beginners', obs: [3, 3, 3, 2, 4] },
   { id: STAFF_IDS.chloe, name: 'Chloe Dunn', email: 'chloe@northbridge.demo', years: 6, level: 'Native', certs: ['CELTA', 'Business English Certificate'], hired: -80, unit: 'hour', cents: 2300, specialties: 'Business English', obs: null },
 ] as const;
 
 // days: 1 = Monday. gain: typical change between assessments, in points of 20.
-const GROUPS = [
-  { name: 'A2 Foundations — Evening', level: 'A2', teacher: IDS.ana, days: [2, 4], from: '17:00', to: '18:30', size: 6, gain: 3, rating: 4.6 },
-  { name: 'C1 Advanced — Evening', level: 'C1', teacher: IDS.alex, days: [1, 3], from: '18:00', to: '19:30', size: 4, gain: 1, rating: 4.4 },
+const GROUP_ROWS = [
+  { name: 'A2 Foundations — Evening', level: 'A2', teacher: DEMO_IDS.ana, days: [2, 4], from: '17:00', to: '18:30', size: 6, gain: 3, rating: 4.6 },
+  { name: 'C1 Advanced — Evening', level: 'C1', teacher: DEMO_IDS.alex, days: [1, 3], from: '18:00', to: '19:30', size: 4, gain: 1, rating: 4.4 },
   { name: 'B1 General — Afternoon', level: 'B1', teacher: STAFF_IDS.priya, days: [1, 3, 5], from: '14:00', to: '15:30', size: 7, gain: 3, rating: 4.8 },
   { name: 'B2 Exam prep — Afternoon', level: 'B2', teacher: STAFF_IDS.priya, days: [2, 4], from: '14:00', to: '16:00', size: 5, gain: 4, rating: 4.7 },
   { name: 'A1 Starters — Morning', level: 'A1', teacher: STAFF_IDS.marcos, days: [1, 2, 3, 4], from: '10:00', to: '11:00', size: 6, gain: 2, rating: 3.6 },
@@ -43,15 +42,20 @@ const UNITS: Record<string, [string, [string, string, string][]][]> = {
 };
 const COMMENTS = ['We speak a lot in class.', 'The explanations are easy to follow.', 'I would like more listening.', 'Sometimes the class goes a bit fast.', 'My mistakes are corrected in a kind way.', 'More homework, please.', 'The activities are fun.'];
 
-export async function seedStaff(db: Db): Promise<boolean> {
+export async function seedStaff(db: Db, w: World = demoWorld()): Promise<boolean> {
+  const IDS = keysOf(w, DEMO_IDS);
+  const staff = keysOf(w, STAFF_IDS);
+  const id = (prefix: string, n: number) => w.key(demoId(prefix, n));
+  const TEACHERS = TEACHER_ROWS.map((t) => ({ ...t, id: w.key(t.id) }));
+  const GROUPS = GROUP_ROWS.map((g) => ({ ...g, teacher: w.key(g.teacher) }));
   const [base] = await db.select().from(s.academy).where(eq(s.academy.id, IDS.academyA));
   if (!base) throw new Error('Run the demo seed first.');
   const [done] = await db.select().from(s.studentGroup).where(eq(s.studentGroup.id, id('41000000', 1)));
   if (done) return false;
-  const pw = await hashPassword(DEMO_PASSWORD);
+  const pw = w.password ? await hashPassword(w.password) : '!';
   const academyId = IDS.academyA;
   const today = localToday(await academyTimeZone(db, academyId));
-  const day = (n: number) => new Date(Date.parse(today) + n * 86_400_000).toISOString().slice(0, 10);
+  const day = (n: number) => shiftDay(today, n);
   let x = 7; // Fixed sequence, so every demo has the same people and figures.
   const said = new Map<string, number>(); // Each teacher gets every comment once, then none.
   const nextComment = (teacher: string) => { const n = said.get(teacher) ?? 0; said.set(teacher, n + 1); return COMMENTS[n] ?? null; };
@@ -59,8 +63,8 @@ export async function seedStaff(db: Db): Promise<boolean> {
   const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, Math.round(n)));
 
   await db.transaction(async (tx) => {
-    const newTeachers = TEACHERS.flatMap((t) => ('name' in t ? [{ id: t.id, email: t.email, displayName: t.name, passwordHash: pw }] : []));
-    const students = STUDENTS.map((displayName, i) => ({ id: id('31000000', i + 1), displayName, passwordHash: pw, email: `${displayName.normalize('NFD').replace(/[^A-Za-z ]/g, '').toLowerCase().replace(' ', '.')}@northbridge.demo` }));
+    const newTeachers = TEACHERS.flatMap((t) => ('name' in t ? [{ id: t.id, email: w.email(t.email), displayName: t.name, passwordHash: pw }] : []));
+    const students = STUDENTS.map((displayName, i) => ({ id: id('31000000', i + 1), displayName, passwordHash: pw, email: w.email(`${displayName.normalize('NFD').replace(/[^A-Za-z ]/g, '').toLowerCase().replace(' ', '.')}@northbridge.demo`) }));
     await tx.insert(s.appUser).values([...newTeachers, ...students]);
     await tx.insert(s.membership).values([...newTeachers.map((t) => ({ academyId, userId: t.id, role: 'teacher' as const })), ...students.map((u) => ({ academyId, userId: u.id, role: 'student' as const }))]);
     await tx.insert(s.teacherProfile).values(TEACHERS.map((t) => ({ academyId, userId: t.id, hiredOn: day(t.hired), englishLevel: t.level, certifications: [...t.certs], experienceYears: t.years, specialties: t.specialties }))).onConflictDoNothing();
@@ -72,7 +76,7 @@ export async function seedStaff(db: Db): Promise<boolean> {
       const rows = await tx.insert(s.curriculumTopic).values(ts.map(([t, objective, skill], i) => ({ academyId, unitId: u!.id, position: i, title: t, objective, skill }))).returning();
       topics[level] = [...(topics[level] ?? []), ...rows];
     }
-    topics['B1+'] = (await tx.select({ t: s.curriculumTopic }).from(s.curriculumTopic).innerJoin(s.curriculumUnit, eq(s.curriculumUnit.id, s.curriculumTopic.unitId)).where(eq(s.curriculumUnit.level, 'B1+'))).map((r) => r.t);
+    topics['B1+'] = (await tx.select({ t: s.curriculumTopic }).from(s.curriculumTopic).innerJoin(s.curriculumUnit, eq(s.curriculumUnit.id, s.curriculumTopic.unitId)).where(and(eq(s.curriculumUnit.level, 'B1+'), eq(s.curriculumUnit.academyId, academyId)))).map((r) => r.t);
 
     let next = 0;
     for (const [gi, g] of GROUPS.entries()) {
@@ -84,7 +88,7 @@ export async function seedStaff(db: Db): Promise<boolean> {
       const lessons = await tx.insert(s.lesson).values(topics[g.level]!.map((t) => ({ academyId, ownerId: g.teacher, title: t.title, topic: t.title, level: g.level, status: 'ready' as const, curriculumTopicId: t.id }))).returning();
 
       const hired = TEACHERS.find((t) => t.id === g.teacher)!.hired;
-      const dates = Array.from({ length: 98 }, (_, i) => day(i - 91)).filter((d) => (g.days as readonly number[]).includes(new Date(d).getUTCDay()) && !['12-25', '01-01'].includes(d.slice(5)) && d >= day(hired));
+      const dates = Array.from({ length: 98 }, (_, i) => day(i - 91)).filter((d) => (g.days as readonly number[]).includes(new Date(d).getUTCDay()) && !(w.holidays && ['12-25', '01-01'].includes(d.slice(5))) && d >= day(hired));
       const past = dates.filter((d) => d < today);
       const rows = dates.map((d) => {
         const i = past.indexOf(d);
@@ -106,7 +110,7 @@ export async function seedStaff(db: Db): Promise<boolean> {
       // A few corrections by the administration: a late start, an absence and a substitute.
       const fix = (c: { id: string } | undefined, v: { teacherId: string; status: 'present' | 'late' | 'absent'; minutes?: number; note: string }) => c && tx.insert(s.teacherAttendance).values({ academyId, sessionId: c.id, recordedBy: IDS.admin, ...v });
       if (gi === 4) { await fix(taught.at(-3), { teacherId: g.teacher, status: 'late', minutes: 45, note: 'Arrived 15 minutes late' }); await fix(taught.at(-9), { teacherId: g.teacher, status: 'absent', note: 'Did not come, the class was lost' }); }
-      if (gi === 1) await fix(taught.at(-2), { teacherId: STAFF_IDS.chloe, status: 'present', note: 'Covered while Alex was ill' });
+      if (gi === 1) await fix(taught.at(-2), { teacherId: staff.chloe, status: 'present', note: 'Covered while Alex was ill' });
 
       const skills = ['reading', 'listening', 'speaking', 'writing', 'grammar'] as const;
       for (const u of mine) {
@@ -134,7 +138,7 @@ export async function seedStaff(db: Db): Promise<boolean> {
     }));
     await tx.insert(s.teacherWorkEntry).values([
       { academyId, teacherId: IDS.ana, workedOn: day(-12), minutes: 120, description: 'Placement tests' },
-      { academyId, teacherId: STAFF_IDS.chloe, workedOn: day(-16), minutes: 60, description: 'Staff meeting' },
+      { academyId, teacherId: staff.chloe, workedOn: day(-16), minutes: 60, description: 'Staff meeting' },
     ]);
     await tx.insert(s.candidate).values([
       { academyId, name: 'Elena Marsh', email: 'elena.marsh@example.com', stage: 'applied', englishLevel: 'Native', certifications: ['CELTA'], experienceYears: 3, notes: 'Available in the mornings.' },
@@ -142,7 +146,7 @@ export async function seedStaff(db: Db): Promise<boolean> {
       { academyId, name: 'Sofia Lindgren', email: 'sofia.lindgren@example.com', stage: 'demo_class', englishLevel: 'C2', certifications: ['CELTA', 'MA Linguistics'], experienceYears: 7, notes: 'Demo class with the B2 group.' },
     ]);
     const month = today.slice(0, 7);
-    await tx.insert(s.payrollAdjustment).values({ academyId, teacherId: STAFF_IDS.priya, month: addMonths(month, -1), label: 'Exam results bonus', amountCents: 10000 });
+    await tx.insert(s.payrollAdjustment).values({ academyId, teacherId: staff.priya, month: addMonths(month, -1), label: 'Exam results bonus', amountCents: 10000 });
   });
   // Two months ago is already paid; last month is waiting for approval.
   const paid = addMonths(today.slice(0, 7), -2);

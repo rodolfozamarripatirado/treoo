@@ -13,6 +13,8 @@ const EnvSchema = z.object({
   LOGIN_RATE_LIMIT: z.coerce.number().int().positive().default(10),
   SESSION_TTL_HOURS: z.coerce.number().positive().default(12),
   COOKIE_SECURE: z.enum(['true', 'false', 'auto']).default('auto'),
+  /** Lets anyone who can open the app try it in a private copy of the demo school, without an account. */
+  DEMO_TRY: z.enum(['true', 'false']).default('false'),
   WEB_DIST: z.string().optional(),
   /** manual = no AI, mock = labelled simulated output, ollama/openrouter = one provider, api = main provider with a backup */
   AI_MODE: z.enum(['manual', 'mock', 'ollama', 'openrouter', 'api']).default('mock'),

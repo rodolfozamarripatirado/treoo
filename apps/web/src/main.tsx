@@ -7,7 +7,7 @@ import './admin.css';
 import { Shell } from './components/Shell';
 import { Loading } from './components/ui';
 import { SessionProvider, useSession } from './session';
-import { Login } from './pages/Login';
+import { Join, Login } from './pages/Login';
 import { Prepare } from './pages/Prepare';
 import { Capture } from './pages/Capture';
 import { LessonEditor } from './pages/LessonEditor';
@@ -21,6 +21,8 @@ import { MyClasses, MyClass, MyTasks, MyProgress } from './pages/Student';
 import { StudentHome } from './pages/StudentHome';
 import { StudentOpinion } from './pages/StudentOpinion';
 import { Today } from './pages/Today';
+import { SheetList, SheetPage } from './pages/Library';
+import { StudentGoals } from './pages/StudentGoals';
 import { StudentProfile } from './pages/StudentProfile';
 import { LessonPrint } from './pages/LessonPrint';
 import { VocabLab } from './pages/VocabLab';
@@ -51,9 +53,10 @@ function Home() {
 function App() {
   const { me, loading } = useSession();
   if (loading) return <main className="page"><Loading /></main>;
-  if (!me) return <Routes><Route path="*" element={<Login />} /></Routes>;
+  if (!me) return <Routes><Route path="/join/:code" element={<Join />} /><Route path="*" element={<Login />} /></Routes>;
   return (
     <Routes>
+      <Route path="/join/:code" element={<Join />} />
       <Route path="/login" element={<Navigate to="/" replace />} />
       <Route path="/classes/:id/present" element={<Present />} />
       <Route path="/classes/:id/teach" element={<Teach />} />
@@ -65,6 +68,9 @@ function App() {
         <Route path="/mark" element={<MarkList />} />
         <Route path="/students" element={<StudentList />} />
         <Route path="/students/:id" element={<StudentProfile />} />
+        <Route path="/students/:id/goals" element={<StudentGoals />} />
+        <Route path="/library" element={<SheetList />} />
+        <Route path="/library/:id" element={<SheetPage />} />
         <Route path="/me/vocab" element={<VocabLab />} />
         <Route path="/me/calendar" element={<MyCalendar />} />
         {me.active?.role === 'admin' && <>

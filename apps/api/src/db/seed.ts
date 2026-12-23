@@ -12,30 +12,53 @@ import { buildSnapshot } from '../lib/schedule.js';
  * if the demo academy already exists. Two academies prove isolation.
  */
 export const DEMO_PASSWORD = 'Treoo-demo-2026';
-const id = (prefix: string, n: number) => `${prefix}-0000-4000-8000-${String(n).padStart(12, '0')}`;
+export const demoId = (prefix: string, n: number) => `${prefix}-0000-4000-8000-${String(n).padStart(12, '0')}`;
 export const IDS = {
-  academyA: id('10000000', 1), academyB: id('10000000', 2),
-  admin: id('20000000', 1), ana: id('20000000', 2), alex: id('20000000', 3), bruno: id('20000000', 4),
-  sam: id('30000000', 1), lucia: id('30000000', 2), tomas: id('30000000', 3), mei: id('30000000', 4), noah: id('30000000', 5),
-  groupB1: id('40000000', 1), groupB2: id('40000000', 2), groupWestport: id('40000000', 3),
-  lesson: id('50000000', 1), material: id('60000000', 1), pastSession: id('70000000', 1), todaySession: id('70000000', 2),
+  academyA: demoId('10000000', 1), academyB: demoId('10000000', 2),
+  admin: demoId('20000000', 1), ana: demoId('20000000', 2), alex: demoId('20000000', 3), bruno: demoId('20000000', 4),
+  sam: demoId('30000000', 1), lucia: demoId('30000000', 2), tomas: demoId('30000000', 3), mei: demoId('30000000', 4), noah: demoId('30000000', 5),
+  groupB1: demoId('40000000', 1), groupB2: demoId('40000000', 2), groupWestport: demoId('40000000', 3),
+  lesson: demoId('50000000', 1), material: demoId('60000000', 1), pastSession: demoId('70000000', 1), todaySession: demoId('70000000', 2),
 };
+const DEMO_IDS = IDS;
 
-const day = (offset: number) => {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + offset);
-  return d.toISOString().slice(0, 10);
-};
+/** Where the demo content is written: the shared demo academy, or a private copy for one person trying Treoo. */
+export interface World {
+  /** Turns a fixed demo id or address into the one used in this copy. */
+  key: (demoId: string) => string;
+  email: (demoEmail: string) => string;
+  /** Local date the history is counted back from. */
+  today: string;
+  academyName: string;
+  timezone?: string;
+  /** Null = nobody can sign in with a password. */
+  password: string | null;
+  /** The second academy proves isolation; a private copy does not need it. */
+  secondAcademy: boolean;
+  /** A private copy has classes every week of the year, so there is always one to teach. */
+  holidays: boolean;
+}
+export const demoWorld = (): World => ({
+  key: (x) => x, email: (x) => x, today: new Date().toISOString().slice(0, 10), academyName: 'Northbridge English Academy (demo)', password: DEMO_PASSWORD, secondAcademy: true, holidays: true,
+});
+/** The demo ids as they are in one copy. */
+export const keysOf = <T extends Record<string, string>>(w: World, ids: T) => Object.fromEntries(Object.entries(ids).map(([k, v]) => [k, w.key(v)])) as { [K in keyof T]: string };
+/** Shifts a date by whole days. */
+export const shiftDay = (from: string, offset: number) => new Date(Date.parse(from) + offset * 86_400_000).toISOString().slice(0, 10);
 
-export async function seed(db: Db): Promise<boolean> {
+export async function seed(db: Db, w: World = demoWorld()): Promise<boolean> {
+  const IDS = keysOf(w, DEMO_IDS);
+  const id = (prefix: string, n: number) => w.key(demoId(prefix, n));
+  const day = (offset: number) => shiftDay(w.today, offset);
+  const here = <const T extends { academyId: string }>(rows: T[]) => rows.filter((r) => w.secondAcademy || r.academyId !== IDS.academyB);
   const [exists] = await db.select().from(s.academy).where(eq(s.academy.id, IDS.academyA));
   if (exists) return false;
-  const pw = await hashPassword(DEMO_PASSWORD);
+  const pw = w.password ? await hashPassword(w.password) : '!';
   await db.transaction(async (tx) => {
     await tx.insert(s.academy).values([
-      { id: IDS.academyA, name: 'Northbridge English Academy (demo)' },
+      { id: IDS.academyA, name: w.academyName, timezone: w.timezone },
       { id: IDS.academyB, name: 'Westport School of English (demo)' },
-    ]);
+    ].filter((a) => w.secondAcademy || a.id !== IDS.academyB));
     const users = [
       [IDS.admin, 'olivia@northbridge.demo', 'Olivia Grant'],
       [IDS.ana, 'ana@northbridge.demo', 'Ana Ruiz'],
@@ -47,8 +70,8 @@ export async function seed(db: Db): Promise<boolean> {
       [IDS.mei, 'mei@northbridge.demo', 'Mei Tanaka'],
       [IDS.noah, 'noah@westport.demo', 'Noah Walsh'],
     ] as const;
-    await tx.insert(s.appUser).values(users.map(([uid, email, displayName]) => ({ id: uid, email, displayName, passwordHash: pw })));
-    await tx.insert(s.membership).values([
+    await tx.insert(s.appUser).values(users.filter(([, email]) => w.secondAcademy || !email.endsWith('@westport.demo')).map(([uid, email, displayName]) => ({ id: uid, email: w.email(email), displayName, passwordHash: pw })));
+    await tx.insert(s.membership).values(here([
       { academyId: IDS.academyA, userId: IDS.admin, role: 'admin' },
       { academyId: IDS.academyA, userId: IDS.ana, role: 'teacher' },
       { academyId: IDS.academyA, userId: IDS.alex, role: 'teacher' },
@@ -57,7 +80,7 @@ export async function seed(db: Db): Promise<boolean> {
       { academyId: IDS.academyB, userId: IDS.noah, role: 'student' },
       // Ana also teaches a few hours at the second academy: one person, two isolated contexts.
       { academyId: IDS.academyB, userId: IDS.ana, role: 'teacher' },
-    ]);
+    ]));
     await tx.insert(s.site).values([
       { id: id('80000000', 1), academyId: IDS.academyA, name: 'City Centre', address: '12 Example Street (demo)' },
       { id: id('80000000', 2), academyId: IDS.academyA, name: 'Riverside', address: '3 Sample Quay (demo)' },
@@ -67,16 +90,16 @@ export async function seed(db: Db): Promise<boolean> {
       { id: id('81000000', 2), academyId: IDS.academyA, siteId: id('80000000', 1), name: 'Room 2', capacity: 10 },
       { id: id('81000000', 3), academyId: IDS.academyA, siteId: id('80000000', 2), name: 'River Room', capacity: 14 },
     ]);
-    await tx.insert(s.studentGroup).values([
+    await tx.insert(s.studentGroup).values(here([
       { id: IDS.groupB1, academyId: IDS.academyA, name: 'B1+ Grammar — Morning', level: 'B1+', schedule: 'Mon–Fri 09:00–11:00', teacherId: IDS.ana, siteId: id('80000000', 1) },
       { id: IDS.groupB2, academyId: IDS.academyA, name: 'B2 Conversation — Morning', level: 'B2', schedule: 'Mon–Fri 11:00–13:00', teacherId: IDS.alex, siteId: id('80000000', 2) },
       { id: IDS.groupWestport, academyId: IDS.academyB, name: 'A2 Evening', level: 'A2', schedule: 'Tue/Thu 18:00–20:00', teacherId: IDS.bruno },
-    ]);
-    await tx.insert(s.enrollment).values([
+    ]));
+    await tx.insert(s.enrollment).values(here([
       ...[IDS.sam, IDS.lucia, IDS.tomas, IDS.mei].map((u) => ({ academyId: IDS.academyA, groupId: IDS.groupB1, studentId: u })),
       ...[IDS.sam, IDS.lucia].map((u) => ({ academyId: IDS.academyA, groupId: IDS.groupB2, studentId: u })),
       { academyId: IDS.academyB, groupId: IDS.groupWestport, studentId: IDS.noah },
-    ]);
+    ]));
     const worksheet = [
       'Unit 4 — Present Perfect: life experiences',
       '',
@@ -153,7 +176,7 @@ export async function seed(db: Db): Promise<boolean> {
         strengths: 'Clear progress in speaking fluency.', nextSteps: 'Keep a weekly writing journal.' },
     ]);
     await tx.insert(s.calendarEvent).values([
-      { academyId: IDS.academyA, kind: 'holiday', title: 'Christmas break', startsOn: '2026-12-21', endsOn: '2027-01-01' },
+      ...(!w.holidays ? [] : [{ academyId: IDS.academyA, kind: 'holiday' as const, title: 'Christmas break', startsOn: '2026-12-21', endsOn: '2027-01-01' }]),
       { academyId: IDS.academyA, kind: 'event', title: 'English film night', description: 'Watch a British comedy with subtitles, then discuss it.', startsOn: day(5), endsOn: day(5), capacity: 20, signupOpen: true, siteId: id('80000000', 1) },
       { academyId: IDS.academyA, kind: 'exam', title: 'Week 10 checkpoint', startsOn: day(12), endsOn: day(12) },
     ]);

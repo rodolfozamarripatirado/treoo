@@ -52,7 +52,7 @@ export function Prepare() {
         <ul className="list">
           {materials.data.map((m) => (
             <li key={m.id}>
-              <Link className="list-link" to={`/prepare/capture?material=${m.id}`}>
+              <Link className="list-link" to={isAdmin ? `/prepare/capture?material=${m.id}` : `/library/${m.id}`}>
                 <strong>{m.title}</strong>
                 <span className="pill">{m.hasOriginal ? (m.mimeType?.startsWith('image/') ? 'Photo' : 'File') : 'Text'}</span>
                 <span className="muted small">{[m.source, isAdmin ? m.ownerName : null].filter(Boolean).join(', ') || '—'}</span>
