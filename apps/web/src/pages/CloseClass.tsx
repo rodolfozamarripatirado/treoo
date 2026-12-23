@@ -6,7 +6,7 @@ import { TreoSays } from '../components/Treo';
 import { SendPractice } from '../components/SendPractice';
 import { GoalCheck, cameIn, type ClassGoal } from '../components/GoalCheck';
 import { AiPill, ErrorNote, Loading } from '../components/ui';
-import { useLoad } from '../session';
+import { lastGroup, useLoad } from '../session';
 import { forgetPlace, type ClassInfo } from './Teach';
 
 interface Draft { attendance: Record<string, Att>; unknown: string[]; notes: string; forStudents: string; nextTime: string; gotIt: string[]; notYet: string[]; origin: string }
@@ -57,7 +57,7 @@ function CloseForm({ s, goal }: { s: ClassInfo; goal: ClassGoal }) {
     const privateNotes = [f.notes.trim(), f.nextTime.trim() && NEXT + f.nextTime.trim()].filter(Boolean).join('\n');
     await api(`/sessions/${s.id}/deliver`, { body: { sharedNotes: f.forStudents.trim() || null, privateNotes: privateNotes || null, shareBoard: !!s.shareBoard, shareMaterial: !!s.shareMaterial } });
     if (goal.goal && gotTouched) await api(`/outcomes/session/${s.id}`, { method: 'PUT', body: { records: cameIn(goal, roll).map((x) => ({ studentId: x.id, state: got[x.id] ? 'reached' : 'practising' })) } });
-    forgetPlace(s.id); setStage('done'); window.scrollTo(0, 0);
+    forgetPlace(s.id); lastGroup.set(s.group.id); setStage('done'); window.scrollTo(0, 0);
   });
   // Coming from the start page, the teacher has already said how it went.
   const started = useRef(false);
@@ -66,11 +66,12 @@ function CloseForm({ s, goal }: { s: ClassInfo; goal: ClassGoal }) {
 
   if (stage === 'done') return (
     <div className="phone">
-      <TreoSays mood="cheer">{`Done. ${s.group.name} is closed.`}</TreoSays>
+      <p className="muted" style={{ margin: 0 }}>{s.group.name}</p>
+      <TreoSays mood="cheer">Done. Your class is saved.</TreoSays>
       <ErrorNote msg={err} />
       <div className="stack">
         <Link className="btn primary wide" to={`/plan?group=${s.group.id}${nextClass ? `&class=${nextClass.id}` : ''}`}>Plan the next class</Link>
-        {shared ? <p className="muted">Your students can see this class.</p> : <button className="btn wide" disabled={busy} onClick={() => run(async () => { await api(`/sessions/${s.id}/publish`, { method: 'POST' }); setShared(true); })}>Share it with students</button>}
+        {shared ? <p className="muted">Your students can see this class.</p> : <button className="btn wide" disabled={busy} onClick={() => run(async () => { await api(`/sessions/${s.id}/publish`, { method: 'POST' }); setShared(true); })}>Show this class to your students</button>}
         <SendPractice sessionId={s.id} />
         <Link className="btn quiet wide" to="/library">Share a worksheet</Link>
         <Link className="btn quiet wide" to="/today">Home</Link>
@@ -92,7 +93,7 @@ function CloseForm({ s, goal }: { s: ClassInfo; goal: ClassGoal }) {
   );
   return (
     <div className="phone">
-      <h1>Is this right?</h1>
+      <h1>{origin ? 'Is this right?' : 'How did it go?'}</h1>
       <div className="row"><p className="muted" style={{ margin: 0 }}>{s.group.name}</p><AiPill origin={origin} /></div>
       {unknown.length > 0 && <div className="notice mark"><p>I couldn’t match {unknown.join(', ')} to one student. Check the list.</p></div>}
       <Roll roster={s.roster} value={roll} onChange={setRoll} />

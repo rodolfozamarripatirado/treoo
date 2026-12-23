@@ -32,7 +32,7 @@ export function VocabLab() {
     <>
       <h1>Vocabulary</h1>
       <ErrorNote msg={err} />
-      {data.length === 0 ? <div className="empty"><p>No vocabulary yet. Words appear here when your teacher publishes a class with key vocabulary.</p></div> : (
+      {data.length === 0 ? <div className="empty"><p>No words yet. New words from your classes will show here.</p></div> : (
         <section className="stack" style={{ maxWidth: 620, marginBottom: 28 }}>
           {card ? (<>
             <p className="muted" style={{ margin: 0 }}>{queue.length} {queue.length === 1 ? 'word' : 'words'} to review{done ? `, ${done} done` : ''}</p>
@@ -41,14 +41,14 @@ export function VocabLab() {
                 <div className="term">{card.term}</div>
                 {card.partOfSpeech && <div className="small" style={{ opacity: .7 }}>{card.partOfSpeech}</div>}
                 {flipped ? (<>{card.meaning && <div className="meaning">{card.meaning}</div>}{card.example && <div className="example">{card.example}</div>}</>)
-                  : <div className="small" style={{ marginTop: 14, opacity: .7 }}>Do you know it? Tap to check.</div>}
+                  : <div className="small" style={{ marginTop: 14, opacity: .7 }}>Do you know it?</div>}
               </div>
             </button>
-            <div className="halves">
+            {flipped ? <div className="halves">
               <button className="btn primary" onClick={() => answer('known')}>I knew it</button>
               <button className="btn" onClick={() => answer('again')}>Not yet</button>
-            </div>
-          </>) : <div className="notice info"><p>All done for today. Come back tomorrow for the next review.</p></div>}
+            </div> : <button className="btn primary wide" onClick={() => setFlipped(true)}>Show the meaning</button>}
+          </>) : <div className="notice info"><p>All done for today. Come back tomorrow for more words.</p></div>}
         </section>
       )}
       {data.length > 0 && (<>

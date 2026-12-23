@@ -68,7 +68,9 @@ export const calendarRoutes: FastifyPluginAsync = async (app) => {
       .from(classSession).innerJoin(studentGroup, eq(studentGroup.id, classSession.groupId))
       .where(and(eq(classSession.academyId, c.academyId), inArray(classSession.groupId, myGroups(c.academyId, c.userId)), gte(classSession.scheduledOn, from), lte(classSession.scheduledOn, to)));
     const due = (await db.select({ id: assignment.id, dueOn: assignment.dueOn, dueTime: assignment.dueTime, prompt: exercise.prompt, type: exercise.type }).from(assignment).innerJoin(exercise, eq(exercise.id, assignment.exerciseId))
-      .where(and(eq(assignment.academyId, c.academyId), inArray(assignment.groupId, myGroups(c.academyId, c.userId)), gte(assignment.dueOn, from), lte(assignment.dueOn, to))))
+      .where(and(eq(assignment.academyId, c.academyId), inArray(assignment.groupId, myGroups(c.academyId, c.userId)), gte(assignment.dueOn, from), lte(assignment.dueOn, to),
+        // Tasks already answered are no longer something to do.
+        sql`not exists (select 1 from treoo.attempt t where t.assignment_id = ${assignment.id} and t.student_id = ${c.userId})`)))
       .map(({ type, ...t }) => ({ ...t, prompt: type === 'gap_fill' ? maskPrompt(t.prompt) : t.prompt }));
     const mySites = db.select({ s: studentGroup.siteId }).from(studentGroup).where(inArray(studentGroup.id, myGroups(c.academyId, c.userId)));
     const events = await eventsBetween(c.academyId, from, to);

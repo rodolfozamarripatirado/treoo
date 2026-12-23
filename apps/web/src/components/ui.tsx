@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { fmtMinutes, type Activity } from '../api';
+import { useMobile } from '../session';
 
 export const Logo = ({ size = 28 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#FFE45C" /><path d="M7 22h6v-6h6v-6h6" fill="none" stroke="#1B2340" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -42,6 +43,13 @@ export function useToast() {
   return { toast: setMsg, node: msg ? <div className="toast" role="status">{msg}</div> : null };
 }
 
+/** A part of a long page that most people can skip: folded on a phone, open on a computer. */
+export function Fold({ title, children }: { title: string; children: ReactNode }) {
+  const mobile = useMobile();
+  if (!mobile) return <section className="sheet stack"><h2 style={{ margin: 0 }}>{title}</h2>{children}</section>;
+  return <details className="sheet fold"><summary className="summary-head">{title}</summary><div className="stack">{children}</div></details>;
+}
+
 export function Dialog({ open, onClose, children, label }: { open: boolean; onClose: () => void; children: ReactNode; label: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -51,7 +59,7 @@ export function Dialog({ open, onClose, children, label }: { open: boolean; onCl
   return <dialog ref={ref} onClose={onClose} aria-label={label}>{open && children}</dialog>;
 }
 
-export const StatusPill = ({ status }: { status: string }) => <span className={`pill ${status}`}>{status[0]!.toUpperCase() + status.slice(1)}</span>;
+export const StatusPill = ({ status }: { status: string }) => <span className={`pill ${status}`}>{status === 'delivered' ? 'Taught' : status[0]!.toUpperCase() + status.slice(1)}</span>;
 export const AiPill = ({ origin }: { origin: string | null }) =>
   origin === 'mock' ? <span className="pill sim" title="Created from simulated AI output">Simulated AI</span>
   : origin ? <span className="pill" title="Started from an AI proposal">AI-assisted</span> : null;

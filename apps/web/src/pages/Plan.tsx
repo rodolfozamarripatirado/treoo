@@ -29,6 +29,7 @@ const store = {
   read: (k: string): Draft | null => { try { return JSON.parse(sessionStorage.getItem(k) ?? 'null'); } catch { return null; } },
   write: (k: string, d: Draft | null) => { try { if (d && !d.saved) sessionStorage.setItem(k, JSON.stringify(d)); else sessionStorage.removeItem(k); } catch { /* storage may be full or blocked */ } },
 };
+const same2 = (a: string | null, b: string) => a?.toLowerCase() === b.toLowerCase();
 const slot = (s: SessionRow) => [fmtDate(s.scheduledOn), s.startTime?.slice(0, 5)].filter(Boolean).join(', ');
 
 /** Prepare a class from its goal: pick the topic of the course, see the goal, get five steps, change them by saying so. */
@@ -54,7 +55,7 @@ function PlanGroup({ groupId, groups, onGroup }: { groupId: string; groups: Grou
   const { me } = useSession();
   const [params, setParams] = useSearchParams();
   const classParam = params.get('class');
-  const about = params.get('about')?.trim() || null;
+  const about = params.get('about')?.trim().replace(/^[a-z]/, (x) => x.toUpperCase()) || null;
   // What the teacher asked for on the start page. It is used once, for the class this page opened on.
   const asked1 = useRef((useLocation().state as { ask?: string } | null)?.ask ?? null);
   const auto = useRef(true);
@@ -82,7 +83,9 @@ function PlanGroup({ groupId, groups, onGroup }: { groupId: string; groups: Grou
 
   const same = (t: Topic) => { const a = t.title.toLowerCase(), b = about?.toLowerCase() ?? ''; return !!b && (a.includes(b) || b.includes(a)); };
   const asked = params.get('topic') ?? (about ? topics.find(same)?.id ?? FREE : null);
-  const linked = !asked && forClass?.lessonId && d.classLesson?.id === forClass.lessonId ? d.classLesson : null;
+  // A topic of the teacher's own is found again through the class it was saved for.
+  const ownTopic = asked === FREE && !!d.classLesson && !d.classLesson.curriculumTopicId && (!about || same2(d.classLesson.topic, about));
+  const linked = (!asked || ownTopic) && forClass?.lessonId && d.classLesson?.id === forClass.lessonId ? d.classLesson : null;
   // The next topic is the first one neither taught nor already planned for an upcoming class.
   const planned = new Set(d.lessons.filter((l) => d.upcoming.some((s) => s.lessonId === l.id)).map((l) => l.curriculumTopicId));
   const next = topics.find((t) => !t.taught && !planned.has(t.id)) ?? topics.find((t) => !t.taught) ?? topics[0];
@@ -107,7 +110,7 @@ function PlanGroup({ groupId, groups, onGroup }: { groupId: string; groups: Grou
   return (
     <PlanClass key={`${topicId}:${forClass?.id ?? ''}:${topicId === FREE ? about ?? '' : ''}`} storeKey={`treoo-plan:${me?.user.id}:${groupId}:${topicId}`} topic={topic} about={topicId === FREE ? about : null} lessonId={lessonId} level={level ?? d.cov.level}
       heading={[group?.name, forClass && slot(forClass)].filter(Boolean).join('. ')} picker={picker} left={d.left} takeAuto={takeAuto}
-      upcoming={d.upcoming} classId={forClass?.id ?? null} ai={d.ai} onSaved={() => { go(topicId); base.reload(); }} />
+      upcoming={d.upcoming} classId={forClass?.id ?? null} ai={d.ai} onSaved={() => { if (topicId === FREE) setParams((p) => new URLSearchParams(p), { replace: true }); else go(topicId); base.reload(); }} />
   );
 }
 
@@ -232,6 +235,9 @@ function PlanClass({ storeKey, topic, about, lessonId, level, heading, picker, l
   const over = total - length;
   const other = existing && !isFiveSteps(existing.activities) ? existing : null;
   const replaces = !!session?.lessonId && session.lessonId !== draft?.lessonId;
+  // Saved and already on its class: nothing left to press.
+  const inPlace = !!draft?.saved && !!session && session.lessonId === draft.lessonId;
+  const readyFor = doneFor ?? (inPlace ? slot(session) : null);
   const goalText = goal || topic?.objective || '';
 
   return (
@@ -289,8 +295,8 @@ function PlanClass({ storeKey, topic, about, lessonId, level, heading, picker, l
 
           {locked ? <p className="muted">This lesson belongs to {existing?.ownerName}. You can read it here.</p> : (
             <section className="stack plan-save">
-              {doneFor !== null
-                ? <><p className="saved" role="status"><strong>{doneFor ? `Ready for ${doneFor}.` : 'Saved in your lessons.'}</strong></p><Link className="btn primary wide" to="/today">Home</Link>{draft.lessonId && <Link className="btn quiet wide" to={`/lessons/${draft.lessonId}`}>Add exercises</Link>}</>
+              {readyFor !== null
+                ? <><p className="saved" role="status"><strong>{readyFor ? `Ready for ${readyFor}.` : 'Saved in your lessons.'}</strong></p><Link className="btn primary wide" to="/today">Home</Link>{draft.lessonId && <Link className="btn quiet wide" to={`/lessons/${draft.lessonId}`}>Add exercises</Link>}</>
                 : <>{replaces && <p className="small muted" style={{ margin: 0 }}>This replaces the lesson that class has now.</p>}<button className="btn primary wide" disabled={!!busy} onClick={async () => { if (await save()) onSaved(); }}>{busy === 'save' ? 'Saving…' : session ? `Use it on ${slot(session)}` : 'Save this class'}</button></>}
             </section>
           )}

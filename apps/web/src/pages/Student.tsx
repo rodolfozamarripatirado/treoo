@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { api, fmtDate, type Exercise } from '../api';
+import { api, fmtDate, today, type Exercise } from '../api';
 import { ErrorNote, Loading, StatusPill } from '../components/ui';
 import { useLoad } from '../session';
 import { Treo } from '../components/Treo';
@@ -36,7 +36,7 @@ export function MyClasses() {
         <button role="tab" aria-selected={view === 'library'} onClick={() => setView('library')}>Worksheets</button>
       </div>
       <ErrorNote msg={error} />
-      {view === 'library' ? <Library /> : !data ? <Loading /> : data.length === 0 ? <div className="empty"><p>No classes published yet. When your teacher publishes a class, it appears here.</p></div> : groups.map(([k, rows]) => (
+      {view === 'library' ? <Library /> : !data ? <Loading /> : data.length === 0 ? <div className="empty"><p>No classes here yet. After a class, your teacher shares it here.</p></div> : groups.map(([k, rows]) => (
         <section key={k}>
           <h2 className="day-head">{view === 'date' ? fmtDate(`${k}-15`, { month: 'long', year: 'numeric' }) : k}</h2>
           <ul className="list">
@@ -125,39 +125,45 @@ function TaskCard({ t, onDone }: { t: Task; onDone: () => void }) {
   const score = latest ? latest.teacherScore ?? latest.autoScore : null;
   // A fully right answer needs no second attempt.
   const canAnswer = t.attemptsLeft > 0 && !(score != null && score >= ex.points);
+  // After an answer the student reads the result first; a new answer is one tap away.
+  const [again, setAgain] = useState(false);
+  const answering = canAnswer && (!latest || again);
   const send = async () => {
     setBusy(true); setErr(null);
-    try { await api(`/portal/assignments/${t.id}/attempts`, { body: { answer } }); setAnswer(t.exercise.type === 'gap_fill' ? Array(t.exercise.gaps ?? 0).fill('') : null); onDone(); }
+    try { await api(`/portal/assignments/${t.id}/attempts`, { body: { answer } }); setAnswer(t.exercise.type === 'gap_fill' ? Array(t.exercise.gaps ?? 0).fill('') : null); setAgain(false); onDone(); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   const show = (a: unknown) => ex.type === 'single_choice' ? ex.options?.[a as number] : ex.type === 'true_false' ? (a ? 'True' : 'False') : ex.type === 'gap_fill' ? (a as string[]).join(', ') : String(a);
+  const right = ex.type === 'gap_fill' ? (Array.isArray(ex.correctAnswer) ? (ex.correctAnswer as unknown as string[][]).map((g) => g.join(' or ')).join(', ') : null) : ex.correctAnswer == null ? null : show(ex.correctAnswer);
   return (
     <article className="sheet stack">
-      <div className="muted small">{[ex.topic, t.groupName, t.dueOn ? `due ${fmtDate(t.dueOn)}` : null].filter(Boolean).join(', ')}</div>
-      {ex.type === 'gap_fill' && canAnswer ? (
+      <div className="muted small">{[ex.topic, t.groupName, t.dueOn ? `${t.dueOn < today() ? 'was due' : 'due'} ${fmtDate(t.dueOn)}` : null].filter(Boolean).join(', ')}</div>
+      {ex.type === 'gap_fill' && answering ? (
         <p style={{ margin: 0, fontSize: '1.1rem', lineHeight: 2.2 }}>{ex.prompt.split('_____').map((part, i, arr) => (
-          <span key={i}>{part}{i < arr.length - 1 && <input className="gap-input" aria-label={`Gap ${i + 1}`} value={Array.isArray(answer) ? answer[i] ?? '' : ''} onChange={(e) => { const a = Array.isArray(answer) ? [...answer] : Array(t.exercise.gaps ?? 0).fill(''); a[i] = e.target.value; setAnswer(a); }} />}</span>
+          <span key={i}>{part}{i < arr.length - 1 && <input className="gap-input" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} aria-label={`Gap ${i + 1}`} value={Array.isArray(answer) ? answer[i] ?? '' : ''} onChange={(e) => { const a = Array.isArray(answer) ? [...answer] : Array(t.exercise.gaps ?? 0).fill(''); a[i] = e.target.value; setAnswer(a); }} />}</span>
         ))}</p>
       ) : <h3 style={{ margin: 0 }}>{ex.prompt}</h3>}
-      {ex.type === 'gap_fill' && latest && Array.isArray(ex.correctAnswer) && <p className="small" style={{ margin: 0 }}>Answers: {(ex.correctAnswer as unknown as string[][]).map((g) => g.join(' / ')).join(', ')}</p>}
       {latest && (
-        <div className={`notice ${score == null ? 'warn' : score >= ex.points ? 'good' : 'warn'}`} role="status">
-          <h3>{score == null ? 'Sent to your teacher' : score >= ex.points ? 'Correct!' : `${score} out of ${ex.points}`}</h3>
+        <div className={`notice ${score == null || score >= ex.points ? 'good' : 'warn'}`} role="status">
+          <h3>{score == null ? 'Sent to your teacher' : score >= ex.points ? 'Correct!' : score > 0 ? `Almost there: ${score} out of ${ex.points}` : 'Not quite'}</h3>
           <p>Your answer: <strong>{show(latest.answer)}</strong></p>
-          {latest.feedback && <p style={{ marginTop: 6 }}>Teacher: {latest.feedback}</p>}
+          {right != null && score != null && score < ex.points && <p>Correct answer: <strong>{right}</strong></p>}
+          {score == null && <p>Your teacher will read it and answer you here.</p>}
+          {latest.feedback && <p style={{ marginTop: 6 }}>Your teacher says: {latest.feedback}</p>}
         </div>
       )}
-      {canAnswer && (
+      {canAnswer && !answering && <button className="btn wide" onClick={() => setAgain(true)}>{score == null ? 'Change my answer' : 'Try again'}</button>}
+      {answering && (
         <>
           {ex.type === 'single_choice' && <div className="choices" role="radiogroup">{ex.options?.map((o, i) => (
-            <label key={i} className={`choice ${latest && ex.correctAnswer === i ? 'correct' : ''}`}><input type="radio" name={t.id} checked={answer === i} onChange={() => setAnswer(i)} />{o}</label>
+            <label key={i} className="choice"><input type="radio" name={t.id} checked={answer === i} onChange={() => setAnswer(i)} />{o}</label>
           ))}</div>}
           {ex.type === 'true_false' && <div className="choices" role="radiogroup">{[true, false].map((v) => (
-            <label key={String(v)} className={`choice ${latest && ex.correctAnswer === v ? 'correct' : ''}`}><input type="radio" name={t.id} checked={answer === v} onChange={() => setAnswer(v)} />{v ? 'True' : 'False'}</label>
+            <label key={String(v)} className="choice"><input type="radio" name={t.id} checked={answer === v} onChange={() => setAnswer(v)} />{v ? 'True' : 'False'}</label>
           ))}</div>}
           {ex.type === 'short_answer' && <label className="field"><span className="sr-only">Your answer</span><textarea rows={3} value={typeof answer === 'string' ? answer : ''} onChange={(e) => setAnswer(e.target.value)} /></label>}
           <ErrorNote msg={err} />
-          <div className="row"><button className={`btn ${latest ? '' : 'primary'}`} disabled={busy || answer === null || answer === '' || (Array.isArray(answer) && answer.some((x) => !x.trim()))} onClick={send}>{latest ? 'Try again' : 'Send answer'}</button><span className="muted small">{t.attemptsLeft} {t.attemptsLeft === 1 ? 'attempt' : 'attempts'} left</span></div>
+          <div className="row"><button className="btn primary" disabled={busy || answer === null || answer === '' || (Array.isArray(answer) && answer.some((x) => !x.trim()))} onClick={send}>{busy ? 'Sending…' : 'Send answer'}</button><span className="muted small">{t.attemptsLeft} {t.attemptsLeft === 1 ? 'try' : 'tries'} left</span></div>
         </>
       )}
     </article>
