@@ -53,7 +53,7 @@ export function Prepare() {
             <li key={m.id}>
               <Link className="list-link" to={`/prepare/capture?material=${m.id}`}>
                 <strong>{m.title}</strong>
-                <span className="pill">{m.hasOriginal ? 'Photo' : 'Text'}</span>
+                <span className="pill">{m.hasOriginal ? (m.mimeType?.startsWith('image/') ? 'Photo' : 'File') : 'Text'}</span>
                 <span className="muted small">{[m.source, isAdmin ? m.ownerName : null].filter(Boolean).join(', ') || '—'}</span>
                 <span className="muted small">{fmtDate(m.createdAt)}</span>
               </Link>

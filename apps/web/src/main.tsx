@@ -24,6 +24,7 @@ import { Academy } from './pages/Academy';
 import { Curriculum } from './pages/Curriculum';
 import { CalendarPage } from './pages/Calendar';
 import { MyCalendar } from './pages/StudentV3';
+import { Practice } from './pages/Practice';
 
 function Home() {
   const { me } = useSession();
@@ -64,6 +65,8 @@ function App() {
         <Route path="/me" element={<MyClasses />} />
         <Route path="/me/classes/:id" element={<MyClass />} />
         <Route path="/me/tasks" element={<MyTasks />} />
+        <Route path="/me/practice" element={<Practice />} />
+        <Route path="/me/practice/:id" element={<Practice />} />
         <Route path="/me/progress" element={<MyProgress />} />
         <Route path="*" element={<div className="sheet"><h1>Page not found</h1><p><a href="/">Go to your start page</a></p></div>} />
       </Route>

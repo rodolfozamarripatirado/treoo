@@ -29,6 +29,15 @@ const ActivityBody = z.object({
   durationMinutes: Duration,
 });
 
+const TeacherGuideBody = z.object({
+  overview: z.string().max(4000).optional().default(''),
+  preparation: z.array(z.string().max(500)).max(15).optional().default([]),
+  boardPlan: z.string().max(4000).optional().default(''),
+  keyQuestions: z.array(z.string().max(500)).max(15).optional().default([]),
+  anticipatedDifficulties: z.array(z.string().max(500)).max(15).optional().default([]),
+  homework: z.string().max(1000).optional().default(''),
+}).nullable().optional().transform((v) => v ?? null);
+
 const LessonFields = z.object({
   title: reqText(200, 'Title'),
   topic: optText(200),
@@ -36,6 +45,7 @@ const LessonFields = z.object({
   objective: optText(2000),
   methodology: optText(2000),
   notes: optText(5000),
+  teacherGuide: TeacherGuideBody,
   status: z.enum(['draft', 'ready']).default('draft'),
   materialId: z.string().uuid().nullable().optional().transform((v) => v ?? null),
   curriculumTopicId: z.string().uuid().nullable().optional().transform((v) => v ?? null),
@@ -177,7 +187,7 @@ export const lessonRoutes: FastifyPluginAsync = async (app) => {
     const copy = await db.transaction(async (tx) => {
       const [l] = await tx.insert(lesson).values({
         academyId: c.academyId, ownerId: c.userId, title: `${src.title} (copy)`.slice(0, 200), topic: src.topic, level: src.level,
-        objective: src.objective, methodology: src.methodology, notes: src.notes, status: 'draft', aiOrigin: src.aiOrigin, curriculumTopicId: src.curriculumTopicId,
+        objective: src.objective, methodology: src.methodology, notes: src.notes, teacherGuide: src.teacherGuide, status: 'draft', aiOrigin: src.aiOrigin, curriculumTopicId: src.curriculumTopicId,
         // A material belongs to its uploader; only keep the link when copying your own lesson.
         materialId: src.ownerId === c.userId ? src.materialId : null,
       }).returning();

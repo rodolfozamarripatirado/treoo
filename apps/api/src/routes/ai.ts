@@ -23,7 +23,7 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
       level: optText(40),
       topic: optText(200),
       totalMinutes: z.number().positive().max(600).nullable().optional(),
-      preferences: optText(1000),
+      preferences: optText(4000),
     }), req.body);
     let text = body.sourceText;
     let topic = body.topic;

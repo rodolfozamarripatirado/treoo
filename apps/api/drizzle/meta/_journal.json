@@ -36,6 +36,20 @@
       "when": 1797962389460,
       "tag": "0004_kb_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797975543174,
+      "tag": "0005_teacher_guide_and_file_text",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797984521413,
+      "tag": "0006_student_practice_ai",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,190 @@
+import { mkdtemp } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { asc, eq, sql } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createManualAdapter, createMockAdapter } from '../src/ai/adapter.js';
+import { buildApp } from '../src/app.js';
+import { createDb } from '../src/db/client.js';
+import { runMigrations } from '../src/db/migrate.js';
+import { practiceItem } from '../src/db/schema.js';
+import { DEMO_PASSWORD, seed } from '../src/db/seed.js';
+import { loadEnv } from '../src/env.js';
+
+const DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://treoo:treoo@localhost:5432/treoo_test';
+const env = loadEnv({ NODE_ENV: 'test', DATABASE_URL: DB_URL, AI_MODE: 'mock', LOGIN_RATE_LIMIT: '1000' });
+const { db, pool } = createDb(DB_URL);
+let app: FastifyInstance;
+
+const login = async (email: string, a = app) => {
+  const res = await a.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: DEMO_PASSWORD } });
+  expect(res.statusCode).toBe(200);
+  return { headers: { cookie: `treoo_sid=${res.cookies.find((x) => x.name === 'treoo_sid')!.value}` } };
+};
+const createSession = async (student: { headers: Record<string, string> }, topic: string) => {
+  const res = await app.inject({ method: 'POST', url: '/api/portal/practice', payload: { topic }, headers: student.headers });
+  expect(res.statusCode, res.body).toBe(201);
+  return res.json() as { id: string; topic: string; status: string; origin: string; total: number; answered: number };
+};
+const itemsOf = (sessionId: string) => db.select().from(practiceItem).where(eq(practiceItem.sessionId, sessionId)).orderBy(asc(practiceItem.position));
+const correctGapAnswer = (item: { correctAnswer: unknown }) => (item.correctAnswer as string[][]).map((alts) => alts[0]);
+
+beforeAll(async () => {
+  await db.execute(sql`drop schema if exists kb cascade; drop schema if exists treoo cascade`);
+  await runMigrations(DB_URL);
+  await seed(db);
+  app = await buildApp({ env: { ...env, UPLOAD_DIR: await mkdtemp(path.join(os.tmpdir(), 'treoo-practice-')) }, db, ai: createMockAdapter() });
+});
+afterAll(async () => { await app?.close(); await pool.end(); });
+
+describe('student AI practice', () => {
+  it('creates 100 exercises in five rising stages from a natural-language request', async () => {
+    const sam = await login('sam@northbridge.demo');
+    const topic = 'I want to practise conditionals for job interviews';
+    const s = await createSession(sam, topic);
+    expect(s).toMatchObject({ topic, status: 'active', origin: 'mock', answered: 0, total: 100 });
+
+    const detail = (await app.inject({ url: `/api/portal/practice/${s.id}`, headers: sam.headers })).json();
+    expect(detail.items).toHaveLength(100);
+    expect(detail.items.map((i: { position: number }) => i.position)).toEqual(Array.from({ length: 100 }, (_, i) => i));
+    const stages = ['b1_choice', 'b1_gaps', 'b2_gaps', 'c1_short', 'c2_short'];
+    const expected = [
+      { cefr: 'B1', type: 'single_choice' }, { cefr: 'B1', type: 'gap_fill' }, { cefr: 'B2', type: 'gap_fill' },
+      { cefr: 'C1', type: 'short_answer' }, { cefr: 'C2', type: 'short_answer' },
+    ];
+    stages.forEach((stage, n) => {
+      const part = detail.items.filter((i: { stage: string }) => i.stage === stage);
+      expect(part, stage).toHaveLength(20);
+      expect(part.every((i: { cefr: string; type: string }) => i.cefr === expected[n]!.cefr && i.type === expected[n]!.type), stage).toBe(true);
+    });
+    // Questions stay on the requested topic and never leak the key before answering.
+    const gaps = detail.items.filter((i: { stage: string }) => i.stage === 'b1_gaps');
+    expect(gaps.every((i: { prompt: string }) => i.prompt.includes('conditionals') && i.prompt.includes('_____') && !i.prompt.includes('{{'))).toBe(true);
+    const first = detail.items[0];
+    expect(first.options).toHaveLength(4);
+    expect(first.correctAnswer).toBeUndefined();
+    expect(detail.items[80].modelAnswer).toBeUndefined();
+    // Prompts are unique inside the set.
+    expect(new Set(detail.items.map((i: { prompt: string }) => i.prompt)).size).toBe(100);
+
+    const list = (await app.inject({ url: '/api/portal/practice', headers: sam.headers })).json();
+    expect(list.find((x: { id: string }) => x.id === s.id)).toMatchObject({ answered: 0, total: 100, status: 'active' });
+    const tooShort = await app.inject({ method: 'POST', url: '/api/portal/practice', payload: { topic: ' hi ' }, headers: sam.headers });
+    expect(tooShort.statusCode).toBe(400);
+  });
+
+  it('grades answers, rejects a second answer, and reveals the key only after answering', async () => {
+    const lucia = await login('lucia@northbridge.demo');
+    const s = await createSession(lucia, 'I want to practise conditionals and travel vocabulary');
+    const rows = await itemsOf(s.id);
+
+    const choice = rows[0]!;
+    const correctIdx = choice.correctAnswer as number;
+    const wrongIdx = (correctIdx + 1) % 4;
+    const wrong = await app.inject({ method: 'POST', url: `/api/portal/practice/${s.id}/items/${choice.id}/answer`, payload: { answer: wrongIdx }, headers: lucia.headers });
+    expect(wrong.statusCode).toBe(201);
+    expect(wrong.json()).toMatchObject({ score: 0, correctAnswer: correctIdx });
+    const again = await app.inject({ method: 'POST', url: `/api/portal/practice/${s.id}/items/${choice.id}/answer`, payload: { answer: correctIdx }, headers: lucia.headers });
+    expect(again.statusCode).toBe(409);
+    const after = (await app.inject({ url: `/api/portal/practice/${s.id}`, headers: lucia.headers })).json();
+    expect(after.items[0]).toMatchObject({ answered: true, score: 0, correctAnswer: correctIdx });
+
+    const gaps = rows.filter((r) => r.type === 'gap_fill');
+    const goodGap = await app.inject({ method: 'POST', url: `/api/portal/practice/${s.id}/items/${gaps[0]!.id}/answer`, payload: { answer: correctGapAnswer(gaps[0]!) }, headers: lucia.headers });
+    expect(goodGap.json().score).toBe(1);
+    const badGap = await app.inject({ method: 'POST', url: `/api/portal/practice/${s.id}/items/${gaps[1]!.id}/answer`, payload: { answer: (gaps[1]!.correctAnswer as string[][]).map(() => 'zzz') }, headers: lucia.headers });
+    expect(badGap.json().score).toBe(0);
+    const multi = gaps.find((g) => (g.correctAnswer as string[][]).length >= 2)!;
+    const multiKey = multi.correctAnswer as string[][];
+    const partial = await app.inject({ method: 'POST', url: `/api/portal/practice/${s.id}/items/${multi.id}/answer`, payload: { answer: [multiKey[0]![0], ...multiKey.slice(1).map(() => 'nope')] }, headers: lucia.headers });
+    expect(partial.statusCode).toBe(201);
+    expect(partial.json().score).toBeGreaterThan(0);
+    expect(partial.json().score).toBeLessThan(1);
+
+    const open = rows.find((r) => r.type === 'short_answer' && r.cefr === 'C2')!;
+    const written = await app.inject({
+      method: 'POST', url: `/api/portal/practice/${s.id}/items/${open.id}/answer`,
+      payload: { answer: 'Not only does practice improve my conditionals, but it also builds confidence. I use them in travel conversations.' }, headers: lucia.headers,
+    });
+    expect(written.statusCode).toBe(201);
+    expect(written.json().score).toBeGreaterThan(0);
+    expect(written.json().feedback).toContain('Simulated');
+    expect(Array.isArray(written.json().strengths)).toBe(true);
+    expect(written.json().modelAnswer).toBeTruthy();
+
+    const invalid = await app.inject({ method: 'POST', url: `/api/portal/practice/${s.id}/items/${rows[1]!.id}/answer`, payload: { answer: 99 }, headers: lucia.headers });
+    expect(invalid.statusCode).toBe(400);
+
+    const profile = (await app.inject({ url: '/api/portal/practice/profile', headers: lucia.headers })).json();
+    expect(profile.totals).toMatchObject({ sessions: 1, completed: 0, answered: 5 });
+    expect(profile.totals.accuracyPct).toBeGreaterThan(0);
+    expect(profile.ranking.length).toBeGreaterThan(0);
+    expect(profile.ranking[0]).toHaveProperty('skill');
+    expect(profile.weaknesses.length).toBeGreaterThan(0);
+    expect(profile.sessions[0]).toMatchObject({ id: s.id, answered: 5, total: 100 });
+    // The answer key stays hidden on unanswered items.
+    const detail = (await app.inject({ url: `/api/portal/practice/${s.id}`, headers: lucia.headers })).json();
+    expect(detail.items[1].correctAnswer).toBeUndefined();
+    expect(detail.items[1].answered).toBe(false);
+  });
+
+  it('completes a full set, stores the AI recap and keeps the skill ranking', async () => {
+    const tomas = await login('tomas@northbridge.demo');
+    const s = await createSession(tomas, 'I want to practise conditionals');
+    const rows = await itemsOf(s.id);
+    let lastCompleted = false;
+    for (const item of rows) {
+      const answer = item.type === 'single_choice' ? item.correctAnswer
+        : item.type === 'gap_fill' ? correctGapAnswer(item)
+        : 'I have improved my conditionals and I can use them in complete sentences.';
+      const res = await app.inject({ method: 'POST', url: `/api/portal/practice/${s.id}/items/${item.id}/answer`, payload: { answer }, headers: tomas.headers });
+      expect(res.statusCode, `item ${item.position}`).toBe(201);
+      lastCompleted = res.json().completed;
+    }
+    expect(lastCompleted).toBe(true);
+    const detail = (await app.inject({ url: `/api/portal/practice/${s.id}`, headers: tomas.headers })).json();
+    expect(detail).toMatchObject({ status: 'completed', answered: 100 });
+    expect(detail.completedAt).toBeTruthy();
+    expect(detail.summary.strengths.length).toBeGreaterThan(0);
+    expect(detail.summary.advice.length).toBeGreaterThan(0);
+    const more = await app.inject({ method: 'POST', url: `/api/portal/practice/${s.id}/items/${rows[0]!.id}/answer`, payload: { answer: 0 }, headers: tomas.headers });
+    expect(more.statusCode).toBe(400);
+
+    const profile = (await app.inject({ url: '/api/portal/practice/profile', headers: tomas.headers })).json();
+    expect(profile.totals).toMatchObject({ sessions: 1, completed: 1, answered: 100 });
+    expect(profile.strengths.length).toBeGreaterThan(0);
+    expect(profile.latestSummary.summary.advice.length).toBeGreaterThan(0);
+    expect(profile.ranking.reduce((n: number, r: { attempts: number }) => n + r.attempts, 0)).toBe(100);
+    // Teachers see the same skill ranking on the student profile.
+    const ana = await login('ana@northbridge.demo');
+    const studentProfile = (await app.inject({ url: `/api/students/${(await db.execute<{ id: string }>(sql`select id from treoo.app_user where email = 'tomas@northbridge.demo'`)).rows[0]!.id}`, headers: ana.headers })).json();
+    expect(studentProfile.practice.answered).toBe(100);
+    expect(studentProfile.practice.ranking.length).toBeGreaterThan(0);
+  });
+
+  it('keeps practice private and fails clearly when the AI is off', async () => {
+    const sam = await login('sam@northbridge.demo');
+    const lucia = await login('lucia@northbridge.demo');
+    const mine = (await app.inject({ url: '/api/portal/practice', headers: lucia.headers })).json();
+    const target = mine[0];
+    expect((await app.inject({ url: `/api/portal/practice/${target.id}`, headers: sam.headers })).statusCode).toBe(404);
+    const rows = await itemsOf(target.id);
+    const open = rows.find((r) => r.type === 'short_answer' && r.cefr === 'C1')!;
+    const intrude = await app.inject({ method: 'POST', url: `/api/portal/practice/${target.id}/items/${open.id}/answer`, payload: { answer: 'Trying to answer.' }, headers: sam.headers });
+    expect(intrude.statusCode).toBe(404);
+
+    const ana = await login('ana@northbridge.demo');
+    expect((await app.inject({ url: '/api/portal/practice', headers: ana.headers })).statusCode).toBe(403);
+    const noah = await login('noah@westport.demo');
+    expect((await app.inject({ url: '/api/portal/practice', headers: noah.headers })).json()).toEqual([]);
+    expect((await app.inject({ url: '/api/portal/practice/profile', headers: noah.headers })).json().totals.answered).toBe(0);
+
+    const manual = await buildApp({ env, db, ai: createManualAdapter() });
+    const manualSam = await login('sam@northbridge.demo', manual);
+    const off = await manual.inject({ method: 'POST', url: '/api/portal/practice', payload: { topic: 'I want to practise conditionals' }, headers: manualSam.headers });
+    expect(off.statusCode).toBe(503);
+    expect(off.json().error.code).toBe('ai_unavailable');
+    await manual.close();
+  });
+});

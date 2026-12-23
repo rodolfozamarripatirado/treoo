@@ -55,7 +55,25 @@ export const studentRoutes: FastifyPluginAsync = async (app) => {
     const notes = await db.select({ id: studentNote.id, body: studentNote.body, createdAt: studentNote.createdAt, authorId: studentNote.authorId, authorName: appUser.displayName })
       .from(studentNote).innerJoin(appUser, eq(appUser.id, studentNote.authorId))
       .where(and(eq(studentNote.academyId, c.academyId), eq(studentNote.studentId, id))).orderBy(desc(studentNote.createdAt));
-    return { student: user, groups, attendance: attendance.rows, topics: topics.rows, recent: recent.rows, vocab: vocab.rows[0], notes };
+    const practiceRanking = await db.execute<{ skill: string; attempts: number; accuracy: number }>(sql`
+      select i.skill, count(*)::int as attempts, round(avg(a.score)::numeric, 2)::float as accuracy
+      from treoo.practice_answer a join treoo.practice_item i on i.id = a.item_id
+      where a.academy_id = ${c.academyId} and a.student_id = ${id}
+      group by i.skill order by accuracy desc, attempts desc`);
+    const practiceTotals = (await db.execute<{ answered: number; accuracy: number | null }>(sql`
+      select count(*)::int as answered, round(avg(score)::numeric, 2)::float as accuracy
+      from treoo.practice_answer where academy_id = ${c.academyId} and student_id = ${id}`)).rows[0];
+    const practiceLatest = (await db.execute<{ topic: string; summary: unknown; completedAt: string | null }>(sql`
+      select topic, summary, completed_at as "completedAt" from treoo.practice_session
+      where academy_id = ${c.academyId} and student_id = ${id} and summary is not null
+      order by completed_at desc limit 1`)).rows[0] ?? null;
+    const practice = {
+      answered: practiceTotals?.answered ?? 0,
+      accuracyPct: practiceTotals?.accuracy == null ? null : Math.round(practiceTotals.accuracy * 100),
+      ranking: practiceRanking.rows.map((r) => ({ skill: r.skill, attempts: r.attempts, accuracyPct: Math.round(r.accuracy * 100) })),
+      latestSummary: practiceLatest,
+    };
+    return { student: user, groups, attendance: attendance.rows, topics: topics.rows, recent: recent.rows, vocab: vocab.rows[0], notes, practice };
   });
 
   app.post('/:id/notes', async (req, reply) => {

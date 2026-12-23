@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -167,15 +169,16 @@ describe('multi-academy isolation (TD-02)', () => {
 });
 
 describe('materials and AI assistance', () => {
-  const multipart = (filename: string, content: Buffer, title: string) => {
+  const multipart = (filename: string, content: Buffer, title: string, mime = 'image/png') => {
     const b = '----treoo';
     const body = Buffer.concat([
       Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="title"\r\n\r\n${title}\r\n`),
-      Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: image/png\r\n\r\n`),
+      Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: ${mime}\r\n\r\n`),
       content, Buffer.from(`\r\n--${b}--\r\n`),
     ]);
     return { payload: body, headers: { 'content-type': `multipart/form-data; boundary=${b}` } };
   };
+  const fixture = (name: string) => readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)));
 
   it('uploads a photo, keeps the original, extracts (simulated) and drafts a lesson', async () => {
     const ana = await login('ana@northbridge.demo');
@@ -195,6 +198,61 @@ describe('materials and AI assistance', () => {
     // A draft is never stored until the teacher saves it.
     const count = (await app.inject({ url: '/api/lessons?q=simulated', ...as(ana) })).json();
     expect(count).toHaveLength(0);
+  });
+
+  it('reads the text of Markdown, PDF and Word files on upload (detected by content, not by the declared type)', async () => {
+    const ana = await login('ana@northbridge.demo');
+    const cases: [string, Buffer, RegExp][] = [
+      ['notes.md', fixture('worksheet.md'), /Past simple/],
+      ['page.pdf', fixture('worksheet.pdf'), /Present perfect worksheet/],
+      ['sheet.docx', fixture('worksheet.docx'), /First conditional worksheet/],
+    ];
+    for (const [name, content, expected] of cases) {
+      const up = multipart(name, content, '', 'application/octet-stream');
+      const res = await app.inject({ method: 'POST', url: '/api/materials', payload: up.payload, headers: { ...up.headers, ...ana } });
+      expect(res.statusCode, name).toBe(201);
+      const m = res.json();
+      expect(m.extractionStatus, name).toBe('file');
+      expect(m.extractedText, name).toMatch(expected);
+      const orig = await app.inject({ url: `/api/materials/${m.id}/original`, ...as(ana) });
+      expect(orig.rawPayload.equals(content), name).toBe(true);
+    }
+  });
+
+  it('keeps an unreadable PDF so the teacher can type the text, and the draft includes a teacher guide', async () => {
+    const ana = await login('ana@northbridge.demo');
+    const up = multipart('scan.pdf', Buffer.from('%PDF-1.4 not really a pdf'), '', 'application/pdf');
+    const res = await app.inject({ method: 'POST', url: '/api/materials', payload: up.payload, headers: { ...up.headers, ...ana } });
+    expect(res.statusCode).toBe(201);
+    const m = res.json();
+    expect(m.extractionStatus).toBe('failed');
+    expect(m.extractedText).toBeNull();
+    const edited = await app.inject({ method: 'PUT', url: `/api/materials/${m.id}`, payload: { title: 'Scan', extractedText: 'Pasted text about the past simple.' }, ...as(ana) });
+    expect(edited.json().extractionStatus).toBe('manual');
+    const draft = await app.inject({ method: 'POST', url: '/api/ai/draft', payload: { materialId: m.id, totalMinutes: 45, preferences: 'Lots of speaking, teenagers, they confuse the two past forms' }, ...as(ana) });
+    expect(draft.statusCode).toBe(200);
+    const guide = draft.json().draft.teacherGuide;
+    expect(guide.overview.length).toBeGreaterThan(0);
+    expect(Array.isArray(guide.preparation)).toBe(true);
+    expect(Array.isArray(guide.keyQuestions)).toBe(true);
+    expect(Array.isArray(guide.anticipatedDifficulties)).toBe(true);
+    expect(typeof guide.boardPlan).toBe('string');
+    expect(typeof guide.homework).toBe('string');
+  });
+
+  it('saves the teacher guide with the lesson and copies it on duplicate', async () => {
+    const ana = await login('ana@northbridge.demo');
+    const guide = {
+      overview: 'Run the class in three stages.', preparation: ['Print the worksheet'], boardPlan: 'Past simple: form and use',
+      keyQuestions: ['When did it happen?'], anticipatedDifficulties: ['Irregular verbs'], homework: 'Write four sentences.',
+    };
+    const created = await app.inject({ method: 'POST', url: '/api/lessons', payload: { title: 'Lesson with guide', teacherGuide: guide }, ...as(ana) });
+    expect(created.statusCode).toBe(201);
+    const l = created.json();
+    expect(l.teacherGuide).toEqual(guide);
+    const copy = await app.inject({ method: 'POST', url: `/api/lessons/${l.id}/duplicate`, ...as(ana) });
+    const got = await app.inject({ url: `/api/lessons/${copy.json().id}`, ...as(ana) });
+    expect(got.json().teacherGuide).toEqual(guide);
   });
 
   it('rejects files that are not images regardless of the declared type', async () => {

@@ -1,24 +1,48 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ApiError, api, fmtDate, saveWithRetry, type Activity, type Exercise, type Lesson, type Material } from '../api';
+import { ApiError, api, fmtDate, saveWithRetry, type Activity, type Exercise, type Lesson, type Material, type TeacherGuide } from '../api';
 import { AiPill, Dialog, ErrorNote, Loading, RouteBar, useToast } from '../components/ui';
 import { ExerciseEditor, ExerciseSummary, type ExerciseDraft } from '../components/Exercises';
 import { VocabEditor, type Word } from '../components/Vocab';
 
 const KINDS = ['warm-up', 'presentation', 'controlled practice', 'freer practice', 'speaking', 'listening', 'reading', 'writing', 'review', 'homework'];
 
+/** Lists are edited as one item per line. */
+interface GuideForm { overview: string; preparation: string; boardPlan: string; keyQuestions: string; anticipatedDifficulties: string; homework: string }
 interface Form {
-  title: string; topic: string; level: string; objective: string; methodology: string; notes: string;
+  title: string; topic: string; level: string; objective: string; methodology: string; notes: string; teacherGuide: GuideForm;
   status: 'draft' | 'ready'; materialId: string | null; curriculumTopicId: string | null; activities: (Activity & { key: string; durationText: string })[];
 }
-type Draft = { title: string; topic?: string | null; level?: string | null; objective?: string | null; methodology?: string | null; activities: Activity[]; exercises: ExerciseDraft[] };
+type Draft = { title: string; topic?: string | null; level?: string | null; objective?: string | null; methodology?: string | null; activities: Activity[]; exercises: ExerciseDraft[]; teacherGuide?: TeacherGuide | null };
 
 const key = () => crypto.randomUUID();
+const GUIDE_LABELS: { field: keyof GuideForm; label: string; hint?: string; lines?: boolean }[] = [
+  { field: 'overview', label: 'How to run the class', hint: 'Guide proposed by the AI or written by you. Private: never shown to students or on the projector.' },
+  { field: 'preparation', label: 'Before class', hint: 'One item per line', lines: true },
+  { field: 'boardPlan', label: 'Board plan', hint: 'What to write on the board, as short lines' },
+  { field: 'keyQuestions', label: 'Questions to ask the class', hint: 'One per line, including concept-check questions', lines: true },
+  { field: 'anticipatedDifficulties', label: 'Likely difficulties', hint: 'One per line: mistake and how to correct or prevent it', lines: true },
+  { field: 'homework', label: 'Homework' },
+];
+const emptyGuide = (): GuideForm => ({ overview: '', preparation: '', boardPlan: '', keyQuestions: '', anticipatedDifficulties: '', homework: '' });
 const toForm = (l: Partial<Lesson> & { activities: Activity[] }): Form => ({
   title: l.title ?? '', topic: l.topic ?? '', level: l.level ?? '', objective: l.objective ?? '', methodology: l.methodology ?? '', notes: l.notes ?? '',
+  teacherGuide: l.teacherGuide ? {
+    overview: l.teacherGuide.overview ?? '', preparation: (l.teacherGuide.preparation ?? []).join('\n'), boardPlan: l.teacherGuide.boardPlan ?? '',
+    keyQuestions: (l.teacherGuide.keyQuestions ?? []).join('\n'), anticipatedDifficulties: (l.teacherGuide.anticipatedDifficulties ?? []).join('\n'), homework: l.teacherGuide.homework ?? '',
+  } : emptyGuide(),
   status: l.status ?? 'draft', materialId: l.materialId ?? null, curriculumTopicId: l.curriculumTopicId ?? null,
   activities: l.activities.map((a) => ({ ...a, key: key(), durationText: a.durationMinutes == null ? '' : String(a.durationMinutes) })),
 });
+const toLines = (t: string) => t.split('\n').map((s) => s.trim()).filter(Boolean);
+const guidePayload = (g: GuideForm): TeacherGuide | null => {
+  const out: TeacherGuide = {
+    overview: g.overview.trim(), preparation: toLines(g.preparation), boardPlan: g.boardPlan.trim(),
+    keyQuestions: toLines(g.keyQuestions), anticipatedDifficulties: toLines(g.anticipatedDifficulties), homework: g.homework.trim(),
+  };
+  const empty = !out.overview && !out.boardPlan && !out.homework && !out.preparation.length && !out.keyQuestions.length && !out.anticipatedDifficulties.length;
+  return empty ? null : out;
+};
 const parseDuration = (t: string): number | null | 'invalid' => {
   const s = t.trim().replace(',', '.');
   if (!s) return null;
@@ -26,7 +50,7 @@ const parseDuration = (t: string): number | null | 'invalid' => {
   return Number.isFinite(n) && n > 0 && n <= 600 ? n : 'invalid';
 };
 const payload = (f: Form) => ({
-  title: f.title, topic: f.topic, level: f.level, objective: f.objective, methodology: f.methodology, notes: f.notes,
+  title: f.title, topic: f.topic, level: f.level, objective: f.objective, methodology: f.methodology, notes: f.notes, teacherGuide: guidePayload(f.teacherGuide),
   status: f.status, materialId: f.materialId, curriculumTopicId: f.curriculumTopicId,
   activities: f.activities.map((a) => ({ kind: a.kind || null, title: a.title || null, instructions: a.instructions || null, durationMinutes: parseDuration(a.durationText) as number | null })),
 });
@@ -60,7 +84,7 @@ export function LessonEditor() {
     setError(null);
     if (isNew) {
       const d = incoming?.draft;
-      const f = toForm({ ...(d ?? { title: '' }), materialId: incoming?.materialId ?? params.get('material'), activities: d?.activities ?? [] } as Lesson);
+      const f = toForm({ ...(d ?? { title: '' }), teacherGuide: d?.teacherGuide ?? null, materialId: incoming?.materialId ?? params.get('material'), activities: d?.activities ?? [] } as Lesson);
       setForm(f); setSaved(''); setLesson(null);
       setProposed((d?.exercises ?? []).map((e) => ({ ...e, keep: true })));
     } else {
@@ -155,7 +179,9 @@ export function LessonEditor() {
         {material && (
           <aside className="sheet source-pane" aria-label="Source material">
             <h2>{material.title}</h2>
-            {material.hasOriginal && <img src={`/api/materials/${material.id}/original`} alt={`Original of ${material.title}`} style={{ marginBottom: 12 }} />}
+            {material.hasOriginal && (material.mimeType?.startsWith('image/')
+              ? <img src={`/api/materials/${material.id}/original`} alt={`Original of ${material.title}`} style={{ marginBottom: 12 }} />
+              : <a className="btn" href={`/api/materials/${material.id}/original`} target="_blank" rel="noreferrer" style={{ marginBottom: 12 }}>Open original file</a>)}
             {material.extractedText && <div className="source-text">{material.extractedText}</div>}
           </aside>
         )}
@@ -209,6 +235,16 @@ export function LessonEditor() {
               ))}
             </ol>
             <button className="btn" onClick={() => set('activities', [...form.activities, { key: key(), kind: null, title: '', instructions: '', durationMinutes: null, durationText: '' }])}>Add activity</button>
+          </section>
+
+          <section className="sheet stack">
+            <h2 style={{ margin: 0 }}>Teacher guide</h2>
+            <p className="muted small" style={{ margin: 0 }}>Guidelines for teaching this class. Private: never shown to students or on the projector.</p>
+            {GUIDE_LABELS.map(({ field, label, hint, lines }) => (
+              <label key={field} className="field">{label} {hint && <span className="hint">{hint}</span>}
+                <textarea rows={field === 'overview' || field === 'boardPlan' ? 3 : 2} value={form.teacherGuide[field]} onChange={(e) => set('teacherGuide', { ...form.teacherGuide, [field]: e.target.value })} placeholder={lines ? 'One item per line' : ''} />
+              </label>
+            ))}
           </section>
 
           <section className="sheet stack">
@@ -329,6 +365,17 @@ export function LessonBody({ lesson, showNotes = false }: { lesson: Lesson; show
       </ol>
       {lesson.activities.length === 0 && <p className="muted">No activities yet.</p>}
       {(lesson.exercises?.length ?? 0) > 0 && <section className="sheet stack"><h2 style={{ margin: 0 }}>Exercises</h2>{lesson.exercises!.map((e) => <ExerciseSummary key={e.id} e={e} />)}</section>}
+      {lesson.teacherGuide && (
+        <section className="sheet stack">
+          <h3 style={{ margin: 0 }}>Teacher guide</h3>
+          {lesson.teacherGuide.overview && <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{lesson.teacherGuide.overview}</p>}
+          {lesson.teacherGuide.preparation.length > 0 && <div><strong>Before class</strong><ul>{lesson.teacherGuide.preparation.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+          {lesson.teacherGuide.boardPlan && <div><strong>Board plan</strong><p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{lesson.teacherGuide.boardPlan}</p></div>}
+          {lesson.teacherGuide.keyQuestions.length > 0 && <div><strong>Questions to ask the class</strong><ul>{lesson.teacherGuide.keyQuestions.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+          {lesson.teacherGuide.anticipatedDifficulties.length > 0 && <div><strong>Likely difficulties</strong><ul>{lesson.teacherGuide.anticipatedDifficulties.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+          {lesson.teacherGuide.homework && <div><strong>Homework</strong><p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{lesson.teacherGuide.homework}</p></div>}
+        </section>
+      )}
       {showNotes && lesson.notes && <section className="sheet"><h3>Teacher notes</h3><p style={{ whiteSpace: 'pre-wrap' }}>{lesson.notes}</p></section>}
     </article>
   );

@@ -13,6 +13,11 @@ interface Profile {
   recent: { id: string; createdAt: string; prompt: string; type: string; options: string[] | null; answer: unknown; autoScore: number | null; teacherScore: number | null; points: number; feedback: string | null }[];
   vocab: { reviewed: number; strong: number };
   notes: { id: string; body: string; createdAt: string; authorId: string; authorName: string }[];
+  practice: {
+    answered: number; accuracyPct: number | null;
+    ranking: { skill: string; attempts: number; accuracyPct: number }[];
+    latestSummary: { topic: string; completedAt: string | null; summary: { strengths: string[]; weaknesses: string[]; advice: string } | null } | null;
+  };
 }
 
 export function StudentProfile() {
@@ -49,6 +54,27 @@ export function StudentProfile() {
             </div>
           ))}
           <p className="muted small" style={{ margin: 0 }}>Vocabulary: {data.vocab.reviewed} words reviewed, {data.vocab.strong} well known.</p>
+        </section>
+        <section className="sheet stack">
+          <h2 style={{ margin: 0 }}>AI practice</h2>
+          {data.practice.answered === 0 ? <p className="muted" style={{ margin: 0 }}>No practice sets answered yet.</p> : (
+            <>
+              <p className="muted small" style={{ margin: 0 }}>{data.practice.answered} exercises answered{data.practice.accuracyPct == null ? '' : `, ${data.practice.accuracyPct}% accuracy`}</p>
+              {data.practice.ranking.slice(0, 8).map((r) => (
+                <div key={r.skill} className="stack" style={{ gap: 4 }}>
+                  <div className="row" style={{ justifyContent: 'space-between' }}><strong>{r.skill}</strong><span className="muted small">{r.attempts} exercises, {r.accuracyPct}%</span></div>
+                  <div className="meter"><span style={{ width: `${r.accuracyPct}%` }} /></div>
+                </div>
+              ))}
+              {data.practice.latestSummary?.summary && (
+                <div>
+                  <div className="muted small">AI recap from “{data.practice.latestSummary.topic}”</div>
+                  {data.practice.latestSummary.summary.strengths.length > 0 && <p className="small" style={{ margin: '4px 0 0' }}><strong>Strengths:</strong> {data.practice.latestSummary.summary.strengths.join('; ')}</p>}
+                  {data.practice.latestSummary.summary.weaknesses.length > 0 && <p className="small" style={{ margin: '4px 0 0' }}><strong>Weaknesses:</strong> {data.practice.latestSummary.summary.weaknesses.join('; ')}</p>}
+                </div>
+              )}
+            </>
+          )}
         </section>
         <section className="sheet stack">
           <h2 style={{ margin: 0 }}>Private notes</h2>

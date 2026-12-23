@@ -5,7 +5,7 @@ import { Logo } from './ui';
 const NAV = {
   teacher: [['/today', 'Today'], ['/prepare', 'Prepare'], ['/classes', 'Classes'], ['/groups', 'Groups'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress']],
   admin: [['/today', 'Today'], ['/groups', 'Groups'], ['/people', 'People'], ['/prepare', 'Lessons'], ['/classes', 'Classes'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress'], ['/academy', 'Academy']],
-  student: [['/me', 'My classes'], ['/me/tasks', 'Tasks'], ['/me/vocab', 'Vocabulary'], ['/me/calendar', 'Calendar'], ['/me/progress', 'My progress']],
+  student: [['/me', 'My classes'], ['/me/tasks', 'Tasks'], ['/me/practice', 'Practice'], ['/me/vocab', 'Vocabulary'], ['/me/calendar', 'Calendar'], ['/me/progress', 'My progress']],
 } as const;
 
 function AcademySwitch({ className }: { className?: string }) {

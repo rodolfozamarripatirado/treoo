@@ -10,10 +10,11 @@ Plataforma SaaS para academias de inglés presencial: preparación de clases con
 | Área | Qué se puede hacer |
 |---|---|
 | Acceso | Login con usuario y contraseña (Argon2id y sesión de servidor en cookie HttpOnly), roles `admin` / `teacher` / `student` y una persona con varias academias. El aislamiento entre academias se deriva siempre de la sesión. |
-| Preparación (corte A) | Subir foto o pegar texto, conservar el original, extraer con IA y revisar, pedir una propuesta de lección con IA o crearla a mano, editar actividades con tiempos opcionales y fraccionarios, guardar, reabrir y previsualizar lo guardado. Cuando hay conflicto entre pestañas responde 409 y no sobrescribe en silencio. Los reintentos son idempotentes. |
+| Preparación (corte A) | Subir una foto, un archivo PDF, Word (.docx o .doc) o Markdown, o pegar texto; conservar el original; extraer el texto (IA de visión para la foto, lectura directa del archivo para lo demás) y revisarlo; explicar qué quiere para la clase y pedir una propuesta de lección con IA (incluye pautas para el profesor: guion, preparación, pizarra, preguntas, dificultades y tarea) o crearla a mano; editar actividades con tiempos opcionales y fraccionarios; guardar, reabrir y previsualizar lo guardado. Cuando hay conflicto entre pestañas responde 409 y no sobrescribe en silencio. Los reintentos son idempotentes. |
 | Aula (corte B) | Modo clase a pantalla completa con temporizador por actividad, +1 min y pizarra para dibujar. Al cerrar se registran notas compartidas y privadas. |
 | Operación | Grupos, matrículas, clases programadas y asistencia. |
 | Práctica | Ejercicios de opción única, verdadero/falso y respuesta corta. Se asignan a un grupo, con autocorrección en las preguntas cerradas, hasta 3 intentos, y nota y feedback del docente. |
+| **Práctica con IA (alumno)** | El alumno escribe en lenguaje natural el tema que quiere practicar y la IA genera 100 ejercicios en 5 etapas: B1 con opciones, B1 de huecos, B2 de huecos, C1 para construir frases y C2 para crear frases completas. Las respuestas cerradas se corrigen solas y las escritas las evalúa la IA con feedback. El registro del alumno agrupa los resultados por habilidad y mantiene el ranking de fortalezas y debilidades, más un resumen final de la IA. El profesor ve ese ranking en la ficha del alumno. |
 | Alumno | *My classes* por fecha o por tema (solo lo publicado), tareas e historial, y *My progress*. |
 | Seguimiento | Asistencia y resultados por grupo, por alumno y por tema. |
 | **v2: Today** | Pantalla de inicio del profesor: clases de hoy y de la semana, respuestas por corregir, alumnos con faltas o notas bajas, clases impartidas sin publicar y borradores. |
@@ -87,7 +88,7 @@ npm install
 npm run db:migrate && npm run db:seed
 npm run dev -w apps/api      # API en :3000 (migra al arrancar)
 npm run dev -w apps/web      # Vite en :5173, con proxy a /api
-npm test                     # 51 tests de integración contra PostgreSQL real (base treoo_test)
+npm test                     # 66 tests de integración contra PostgreSQL real (base treoo_test)
 ```
 
 ## Arquitectura

@@ -5,8 +5,9 @@ import { AiUnavailableError } from '../ai/adapter.js';
 import { ctx, type Ctx } from '../auth/context.js';
 import type { Db } from '../db/client.js';
 import { appUser, material } from '../db/schema.js';
+import { EmptyDocumentError, extractDocumentText } from '../lib/documents.js';
 import { HttpError, badRequest, forbidden, notFound } from '../lib/errors.js';
-import { sniffImage } from '../lib/storage.js';
+import { sniffDocument, sniffImage } from '../lib/storage.js';
 import { optText, parse, reqText, uuidParam } from '../lib/validate.js';
 
 const view = (m: typeof material.$inferSelect) => ({
@@ -36,22 +37,50 @@ export const materialRoutes: FastifyPluginAsync = async (app) => {
     return rows.map((r) => ({ ...view(r.m), ownerName: r.ownerName }));
   });
 
-  /** Upload a photo (multipart) or paste text (JSON). The original is always preserved unchanged. */
+  /**
+   * Upload a file (multipart) or paste text (JSON). The original is always preserved unchanged.
+   * Photos are read later with the vision model; PDF, Word and Markdown files are read as text on upload.
+   */
   app.post('/', async (req, reply) => {
     const c = ctx(req, 'teacher', 'admin');
     if (req.isMultipart()) {
       const file = await req.file();
-      if (!file) throw badRequest('Choose an image to upload.');
+      if (!file) throw badRequest('Choose a file to upload.');
       const buf = await file.toBuffer();
-      const kind = sniffImage(buf);
-      if (!kind) throw new HttpError(415, 'unsupported_type', 'Upload a PNG, JPEG or WebP image.');
       const fields = file.fields as Record<string, { value?: unknown } | undefined>;
-      const title = String(fields.title?.value ?? '').trim() || file.filename.replace(/\.[^.]+$/, '').slice(0, 200) || 'Worksheet photo';
       const source = String(fields.source?.value ?? '').trim().slice(0, 300) || null;
-      const key = await storage.save(c.academyId, buf, kind.ext);
+      const fieldTitle = String(fields.title?.value ?? '').trim().slice(0, 200);
+
+      const image = sniffImage(buf);
+      if (image) {
+        const title = fieldTitle || file.filename.replace(/\.[^.]+$/, '').slice(0, 200) || 'Worksheet photo';
+        const key = await storage.save(c.academyId, buf, image.ext);
+        const [m] = await db.insert(material).values({
+          academyId: c.academyId, ownerId: c.userId, title, source,
+          originalFilename: file.filename.slice(0, 255), mimeType: image.mime, storageKey: key, sizeBytes: buf.length,
+        }).returning();
+        return reply.status(201).send(view(m!));
+      }
+
+      const doc = sniffDocument(buf, file.filename);
+      if (!doc) {
+        throw new HttpError(415, 'unsupported_type', 'Upload a PNG, JPEG or WebP photo, a PDF, a Word document (.docx or .doc) or a Markdown (.md or .txt) file.');
+      }
+      const title = fieldTitle || file.filename.replace(/\.[^.]+$/, '').slice(0, 200) || 'Material';
+      const key = await storage.save(c.academyId, buf, doc.ext);
+      // A scanned PDF or a broken file has no readable text: keep the original and let the teacher add the text.
+      let extractedText: string | null = null;
+      let extractionStatus: 'file' | 'failed' = 'failed';
+      try {
+        extractedText = await extractDocumentText(buf, doc.kind);
+        extractionStatus = 'file';
+      } catch (e) {
+        if (!(e instanceof EmptyDocumentError)) throw e;
+      }
       const [m] = await db.insert(material).values({
-        academyId: c.academyId, ownerId: c.userId, title: title.slice(0, 200), source,
-        originalFilename: file.filename.slice(0, 255), mimeType: kind.mime, storageKey: key, sizeBytes: buf.length,
+        academyId: c.academyId, ownerId: c.userId, title, source,
+        originalFilename: file.filename.slice(0, 255), mimeType: doc.mime, storageKey: key, sizeBytes: buf.length,
+        extractedText, extractionStatus,
       }).returning();
       return reply.status(201).send(view(m!));
     }
@@ -83,11 +112,12 @@ export const materialRoutes: FastifyPluginAsync = async (app) => {
     return view(u!);
   });
 
+  /** Reads a photo with the vision model. PDF, Word and Markdown files are read as text when uploaded. */
   app.post('/:id/extract', async (req) => {
     const c = ctx(req, 'admin', 'teacher');
     const { id } = parse(uuidParam, req.params);
     const m = await getMaterial(db, c, id, true);
-    if (!m.storageKey || !m.mimeType) throw badRequest('This material has no image to extract from.');
+    if (!m.storageKey || !m.mimeType || !m.mimeType.startsWith('image/')) throw badRequest('This material has no image to extract from.');
     const data = await storage.read(m.storageKey);
     try {
       const r = await ai.extract({ base64: data.toString('base64'), mime: m.mimeType });
@@ -109,8 +139,10 @@ export const materialRoutes: FastifyPluginAsync = async (app) => {
     const m = await getMaterial(db, c, id);
     if (!m.storageKey || !m.mimeType) throw notFound('Original file');
     reply.header('content-type', m.mimeType);
+    reply.header('content-disposition', 'inline');
     reply.header('cache-control', 'private, max-age=300');
-    reply.header('content-security-policy', "default-src 'none'; sandbox");
+    // Images are rendered directly; any other file is served sandboxed so it can never run as a page.
+    if (m.mimeType.startsWith('image/')) reply.header('content-security-policy', "default-src 'none'; sandbox");
     return reply.send(storage.stream(m.storageKey));
   });
 };

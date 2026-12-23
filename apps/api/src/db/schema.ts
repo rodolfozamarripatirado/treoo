@@ -28,7 +28,7 @@ const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull(
 
 export const roleEnum = treoo.enum('role', ['admin', 'teacher', 'student']);
 export const lessonStatusEnum = treoo.enum('lesson_status', ['draft', 'ready']);
-export const extractionStatusEnum = treoo.enum('extraction_status', ['none', 'manual', 'ai', 'mock', 'failed']);
+export const extractionStatusEnum = treoo.enum('extraction_status', ['none', 'manual', 'ai', 'mock', 'file', 'failed']);
 export const sessionStatusEnum = treoo.enum('class_session_status', ['planned', 'delivered', 'cancelled']);
 export const attendanceStatusEnum = treoo.enum('attendance_status', ['present', 'absent', 'late', 'excused']);
 export const exerciseTypeEnum = treoo.enum('exercise_type', ['single_choice', 'true_false', 'short_answer', 'gap_fill']);
@@ -117,6 +117,8 @@ export const lesson = treoo.table('lesson', {
   objective: text('objective'),
   methodology: text('methodology'),
   notes: text('notes'),
+  /** Teacher guide proposed by the AI (or written by the teacher): how to run the class. Never shown to students. */
+  teacherGuide: jsonb('teacher_guide').$type<TeacherGuide | null>(),
   curriculumTopicId: uuid('curriculum_topic_id').references((): AnyPgColumn => curriculumTopic.id, { onDelete: 'set null' }),
   status: lessonStatusEnum('status').notNull().default('draft'),
   aiOrigin: text('ai_origin'),
@@ -184,6 +186,16 @@ export const classSession = treoo.table('class_session', {
   index('class_session_group_date_idx').on(t.academyId, t.groupId, t.scheduledOn),
   check('class_session_time_order', sql`${t.startTime} IS NULL OR ${t.endTime} IS NULL OR ${t.endTime} > ${t.startTime}`),
 ]);
+
+/** Guidelines for the teacher that come with a lesson proposal. Private: never projected or shown to students. */
+export interface TeacherGuide {
+  overview: string;
+  preparation: string[];
+  boardPlan: string;
+  keyQuestions: string[];
+  anticipatedDifficulties: string[];
+  homework: string;
+}
 
 export interface PublishedSnapshot {
   lessonRevision: number;
@@ -399,6 +411,72 @@ export const room = treoo.table('room', {
   name: text('name').notNull(),
   capacity: integer('capacity'),
 }, (t) => [index('room_site_idx').on(t.academyId, t.siteId)]);
+
+// ---------- Student AI practice: 100 graded exercises per request ----------
+
+/** AI-written recap of a finished practice set. */
+export interface PracticeSummary {
+  strengths: string[];
+  weaknesses: string[];
+  advice: string;
+}
+
+/** One request from a student, in their own words (e.g. "I want to practise conditionals"). */
+export const practiceSession = treoo.table('practice_session', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  studentId: uuid('student_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  topic: text('topic').notNull(),
+  /** active = exercises left; completed = all 100 answered and summarised. */
+  status: text('status').notNull().default('active'),
+  origin: text('origin').notNull().default('mock'),
+  summary: jsonb('summary').$type<PracticeSummary | null>(),
+  createdAt: createdAt(),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+}, (t) => [
+  check('practice_topic_not_blank', sql`length(btrim(${t.topic})) > 0`),
+  index('practice_session_student_idx').on(t.academyId, t.studentId, t.createdAt),
+]);
+
+/** A generated exercise. Stages go from B1 multiple choice up to C2 full sentences. */
+export const practiceItem = treoo.table('practice_item', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  sessionId: uuid('session_id').notNull().references(() => practiceSession.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  stage: text('stage').notNull(),
+  cefr: text('cefr').notNull(),
+  type: exerciseTypeEnum('type').notNull(),
+  /** Short focus label; results are grouped by skill to rank strengths and weaknesses. */
+  skill: text('skill').notNull(),
+  prompt: text('prompt').notNull(),
+  options: jsonb('options').$type<string[]>(),
+  correctAnswer: jsonb('correct_answer').$type<number | string[][] | null>(),
+  modelAnswer: text('model_answer'),
+  explanation: text('explanation'),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex('practice_item_session_position_uq').on(t.sessionId, t.position),
+  index('practice_item_session_idx').on(t.academyId, t.sessionId),
+]);
+
+export const practiceAnswer = treoo.table('practice_answer', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  sessionId: uuid('session_id').notNull().references(() => practiceSession.id, { onDelete: 'cascade' }),
+  itemId: uuid('item_id').notNull().references(() => practiceItem.id, { onDelete: 'cascade' }),
+  studentId: uuid('student_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  answer: jsonb('answer').$type<number | boolean | string | string[]>().notNull(),
+  /** Fraction of the exercise earned: 1 = fully correct, 0 = wrong/blank. */
+  score: doublePrecision('score').notNull(),
+  feedback: text('feedback'),
+  strengths: jsonb('strengths').$type<string[]>(),
+  weaknesses: jsonb('weaknesses').$type<string[]>(),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex('practice_answer_item_student_uq').on(t.itemId, t.studentId),
+  index('practice_answer_student_idx').on(t.academyId, t.studentId, t.createdAt),
+]);
 
 // Knowledge Base content lives in schema `kb` (see kb-schema.ts).
 export * from './kb-schema.js';
