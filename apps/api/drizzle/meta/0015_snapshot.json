@@ -1,6 +1,6 @@
 {
-  "id": "badf65f2-356a-49f4-9c0f-2380b684a65b",
-  "prevId": "b4d595aa-45d0-449d-aec7-44f317b207dd",
+  "id": "2fde7126-6a83-4348-89c5-dd525f45a8ff",
+  "prevId": "fe2a7352-bb9c-4fd3-8c5f-afca754575af",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2598,6 +2598,125 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "treoo.former_member": {
+      "name": "former_member",
+      "schema": "treoo",
+      "columns": {
+        "academy_id": {
+          "name": "academy_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "role",
+          "typeSchema": "treoo",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "group_ids": {
+          "name": "group_ids",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "removed_by": {
+          "name": "removed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "former_member_user_idx": {
+          "name": "former_member_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "former_member_academy_id_academy_id_fk": {
+          "name": "former_member_academy_id_academy_id_fk",
+          "tableFrom": "former_member",
+          "tableTo": "academy",
+          "schemaTo": "treoo",
+          "columnsFrom": [
+            "academy_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "former_member_user_id_app_user_id_fk": {
+          "name": "former_member_user_id_app_user_id_fk",
+          "tableFrom": "former_member",
+          "tableTo": "app_user",
+          "schemaTo": "treoo",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "former_member_removed_by_app_user_id_fk": {
+          "name": "former_member_removed_by_app_user_id_fk",
+          "tableFrom": "former_member",
+          "tableTo": "app_user",
+          "schemaTo": "treoo",
+          "columnsFrom": [
+            "removed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "former_member_academy_id_user_id_pk": {
+          "name": "former_member_academy_id_user_id_pk",
+          "columns": [
+            "academy_id",
+            "user_id"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api';
+import { api, fmtDate } from '../api';
 import { useLoad } from '../session';
 import type { CatchUpGroup } from '../pages/CatchUpPlan';
 import type { Course } from '../pages/StudentGoals';
@@ -23,6 +23,11 @@ function glance(p: Profile): { fact: string; to?: string; action?: string } {
   if (!taken.length && !p.topics.length && !p.practice.answered) return { fact: `Nothing recorded for ${name} yet.` };
   return { fact: `${name} is doing fine.` };
 }
+
+/** Whether the student is practising at home, in a few words. */
+export const practising = (r: Profile['practice']['rhythm']) => !r.lastOn ? 'Not started yet'
+  : r.weekDays ? `${r.weekDays} ${r.weekDays === 1 ? 'day' : 'days'} this week${r.streak > 1 ? `, ${r.streak} in a row` : ''}`
+  : `Not yet this week, last on ${fmtDate(r.lastOn)}`;
 
 /** Real progress: the goals of the course a teacher confirmed. Absent when the group has no goals. */
 export function GoalLine({ studentId }: { studentId: string }) {
@@ -75,6 +80,7 @@ export function StudentGlance({ p, onAll, onChange }: { p: Profile; onAll: () =>
         {taken.length > 0 && <div><dt>Classes</dt><dd>Came to {came} of {taken.length}</dd></div>}
         {best && <div><dt>Best at</dt><dd>{best.topic}, {best.avgScore}%</dd></div>}
         {worst && <div><dt>Hardest</dt><dd>{worst.topic}, {worst.avgScore}%</dd></div>}
+        <div><dt>Practising</dt><dd>{practising(p.practice.rhythm)}</dd></div>
         {p.practice.accuracyPct != null && <div><dt>Practice at home</dt><dd>{p.practice.answered} answers, {p.practice.accuracyPct}% right</dd></div>}
         {p.notes[0] && <div><dt>Last note</dt><dd>{p.notes[0].body}</dd></div>}
       </dl>

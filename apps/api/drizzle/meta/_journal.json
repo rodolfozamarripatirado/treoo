@@ -94,9 +94,16 @@
       "breakpoints": true
     },
     {
+      "idx": 13,
+      "version": "7",
+      "when": 1798053952753,
+      "tag": "0013_former_member",
+      "breakpoints": true
+    },
+    {
       "idx": 15,
       "version": "7",
-      "when": 1798053976153,
+      "when": 1798054281370,
       "tag": "0015_class_live",
       "breakpoints": true
     }

@@ -60,6 +60,20 @@ export const membership = treoo.table('membership', {
   createdAt: createdAt(),
 }, (t) => [primaryKey({ columns: [t.academyId, t.userId] }), index('membership_user_idx').on(t.userId)]);
 
+/**
+ * People an administrator removed from the school. Their membership is gone, so they cannot get in, but their
+ * history stays and they can be brought back with the role and the groups they had.
+ */
+export const formerMember = treoo.table('former_member', {
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  userId: uuid('user_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  role: roleEnum('role').notNull(),
+  /** Groups the student was in. */
+  groupIds: jsonb('group_ids').$type<string[]>().notNull().default([]),
+  removedBy: uuid('removed_by').references(() => appUser.id, { onDelete: 'set null' }),
+  removedAt: timestamp('removed_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.academyId, t.userId] }), index('former_member_user_idx').on(t.userId)]);
+
 export const authSession = treoo.table('auth_session', {
   tokenHash: text('token_hash').primaryKey(),
   userId: uuid('user_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, fmtDate, today, type Exercise } from '../api';
+import { MyAchievements } from '../components/Motivation';
 import { ErrorNote, Loading, StatusPill } from '../components/ui';
 import { useLoad } from '../session';
 import { Treo } from '../components/Treo';
@@ -230,6 +231,7 @@ export function MyProgress() {
     <>
       <h1>Progress</h1>
       {groupIds.map((id) => <CourseClimb key={id} path={path.data?.find((p) => p.groupId === id)} course={courses.find((c) => c.groupId === id)} />)}
+      <MyAchievements />
       <section className="fact"><b>{counted ? `${attended} of ${counted}` : 'No classes yet'}</b><span>{counted ? 'classes attended' : 'Your attendance will show here.'}{data.attendance.late ? `, ${data.attendance.late} late` : ''}</span></section>
       <h2>Your results by topic</h2>
       {data.topics.length === 0 ? <div className="empty"><p>Answer a task to see your first result.</p><Link className="btn primary" to="/me/tasks">Go to tasks</Link></div> : (

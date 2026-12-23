@@ -13,7 +13,7 @@ import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { academyTimeZone, localToday } from '../lib/schedule.js';
 import { feedbackSummary, observations } from '../lib/staff-reviews.js';
 import {
-  academyCurrency, addMonths, averageChange, computePayroll, groupStats, growthBySkill, isWorked, monthRange, studentGrowth, teacherStats, workedClasses,
+  academyCurrency, addMonths, averageChange, computePayroll, groupStats, growthBySkill, isWorked, monthRange, studentGrowth, teacherMembers, teacherStats, workedClasses,
 } from '../lib/staff.js';
 import { isoDate, optText, parse, reqText, uuidParam } from '../lib/validate.js';
 
@@ -284,7 +284,8 @@ export const staffRoutes: FastifyPluginAsync = async (app) => {
   app.post('/payroll/adjustments', async (req, reply) => {
     const c = ctx(req, 'admin');
     const b = parse(z.object({ teacherId: z.string().uuid(), month: Month, label: reqText(120, 'Reason'), amountCents: Cents.min(-100_000_000).refine((x) => x !== 0, 'Enter an amount.') }), req.body);
-    await requireTeacher(c.academyId, b.teacherId);
+    // Someone who left can still be owed an amount.
+    if (!(await teacherMembers(db, c.academyId)).some((t) => t.id === b.teacherId)) throw notFound('Teacher');
     await openMonth(c.academyId, b.month);
     const [a] = await db.insert(payrollAdjustment).values({ academyId: c.academyId, ...b }).returning();
     return reply.status(201).send(a);

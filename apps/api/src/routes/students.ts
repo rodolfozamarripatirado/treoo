@@ -5,6 +5,8 @@ import { ctx, type Ctx } from '../auth/context.js';
 import type { Db } from '../db/client.js';
 import { appUser, enrollment, studentGroup, studentNote } from '../db/schema.js';
 import { forbidden, notFound } from '../lib/errors.js';
+import { practiceDays, rhythm } from '../lib/motivation.js';
+import { academyTimeZone, localToday } from '../lib/schedule.js';
 import { parse, reqText, uuidParam } from '../lib/validate.js';
 import { memberRole } from '../lib/access.js';
 
@@ -67,7 +69,10 @@ export const studentRoutes: FastifyPluginAsync = async (app) => {
       select topic, summary, completed_at as "completedAt" from treoo.practice_session
       where academy_id = ${c.academyId} and student_id = ${id} and summary is not null
       order by completed_at desc limit 1`)).rows[0] ?? null;
+    const tz = await academyTimeZone(db, c.academyId);
+    const { streak, weekDays, weekGoal, lastOn } = rhythm(await practiceDays(db, c.academyId, id, tz), localToday(tz));
     const practice = {
+      rhythm: { streak, weekDays, weekGoal, lastOn },
       answered: practiceTotals?.answered ?? 0,
       accuracyPct: practiceTotals?.accuracy == null ? null : Math.round(practiceTotals.accuracy * 100),
       ranking: practiceRanking.rows.map((r) => ({ skill: r.skill, attempts: r.attempts, accuracyPct: Math.round(r.accuracy * 100) })),

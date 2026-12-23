@@ -66,6 +66,8 @@ export async function hiderFor(db: Db, c: Ctx): Promise<Hider> {
     : sql`and (u.id = ${c.userId} or exists (select 1 from treoo.enrollment me join treoo.student_group g on g.id = me.group_id where me.academy_id = ${c.academyId} and me.student_id = ${c.userId}
         and (g.teacher_id = u.id or exists (select 1 from treoo.enrollment o where o.group_id = g.id and o.student_id = u.id))))`;
   const r = await db.execute<{ name: string }>(sql`
-    select distinct u.display_name as name from treoo.app_user u join treoo.membership m on m.user_id = u.id where m.academy_id = ${c.academyId} ${mine}`);
+    select distinct u.display_name as name from treoo.app_user u
+    join (select user_id, academy_id from treoo.membership union select user_id, academy_id from treoo.former_member) m on m.user_id = u.id
+    where m.academy_id = ${c.academyId} ${mine}`);
   return hideNames(r.rows.map((x) => x.name));
 }
