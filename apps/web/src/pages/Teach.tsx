@@ -87,6 +87,7 @@ export function Teach() {
           {left != null && <span className={left < 0 ? 'over' : ''}><b>{Math.abs(left)}</b> min {left < 0 ? 'over' : 'left'}</span>}
           {here.length > 1 && <button className="btn" onClick={pick}>Pick a student</button>}
         </div>
+        <Link className="btn wide" to={`/classes/${id}/quiz`}>Quiz the class</Link>
         {next ? <button className="btn primary wide" onClick={() => go(step + 1)}>Next: {next.kind ?? next.title ?? 'activity'}</button>
           : <button className="btn primary wide" onClick={() => nav(`/classes/${id}/close`)}>Finish class</button>}
         {step > 0 && <button className="btn quiet wide" onClick={() => go(step - 1)}>Go back a step</button>}

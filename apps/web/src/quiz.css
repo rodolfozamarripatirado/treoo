@@ -1,0 +1,41 @@
+/* The review game, for the teacher (.teach) and the student. */
+.quiz-wait { margin: auto 0; text-align: center; display: grid; justify-items: center; gap: 8px; }
+.quiz-wait .treo { width: 104px; }
+.quiz-wait p { font-size: 1.15rem; margin: 0; }
+.quiz-head { display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: center; margin-bottom: 16px; }
+.quiz-head .treo { width: 64px; }
+.quiz-head h1 { margin: 0; }
+.quiz-options, .quiz-part ul, .quiz-each ul { list-style: none; margin: 0; padding: 0; }
+.quiz-options { display: grid; gap: 10px; margin: 8px 0 16px; }
+.quiz-options li { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 10px 16px; border: 2px solid #b9c3ee; border-radius: 16px; font-size: 1.15rem; overflow: hidden; }
+.quiz-options li > :not(i) { position: relative; overflow-wrap: anywhere; }
+.quiz-options i { position: absolute; inset: 0 auto 0 0; background: #e9edff; transition: width .4s ease-out; }
+.quiz-options b { font: 700 1.4rem var(--display); }
+.quiz-options .right { border-color: #178a57; font-weight: 700; }
+.quiz-options .right i { background: #a5e8c4; }
+.quiz-count { text-align: center; font-size: 1.15rem; }
+.quiz-count b { font: 700 2rem/1 var(--display); }
+.quiz-part { border-radius: 22px; padding: 14px 18px 6px; margin-bottom: 14px; color: var(--ink); }
+.quiz-part.again { background: #ffe45c; } .quiz-part.known { background: #a5e8c4; }
+.quiz-part h2 { margin: 0; font-size: 1.35rem; }
+.quiz-part li { padding: 10px 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.quiz-part li + li { border-top: 1px solid rgb(0 0 0 / .18); }
+.quiz-part em { font-style: normal; font-weight: 700; }
+.quiz-each { border: 2px solid #d3daf5; border-radius: 22px; padding: 0 18px; }
+.quiz-each summary { min-height: 52px; display: flex; align-items: center; justify-content: space-between; font-weight: 700; cursor: pointer; }
+.quiz-each summary::after { content: '+'; font-size: 1.5rem; } .quiz-each[open] summary::after { content: '−'; }
+.quiz-each p { margin: 0; }
+.quiz-each li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; }
+
+.shell-student .quiz-choice { width: 100%; text-align: left; font: 400 1.15rem var(--body); color: var(--ink); border: 2px solid var(--rule); }
+.shell-student .quiz-choice[aria-pressed='true'] { border-color: var(--blue); background: var(--tint); font-weight: 700; }
+.shell-student .quiz-choice:disabled { opacity: 1; cursor: default; }
+.shell-student .quiz-choice.correct { border-color: #178a57; background: #dcf6e7; }
+.shell-student .quiz-choice.correct::after { color: #0d5c3d; }
+.shell-student .quiz-hint { text-align: center; font-weight: 700; font-size: 1.1rem; }
+.quiz-call { position: fixed; z-index: 20; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 24px; background: var(--mark); color: var(--ink); box-shadow: 0 6px 24px rgb(20 30 80 / .28); }
+.quiz-call .treo { width: 44px; }
+.quiz-call b { flex: 1; font: 700 1.3rem var(--display); }
+.quiz-call a { display: grid; place-items: center; min-height: 50px; padding: 0 24px; border-radius: 18px; background: #2346d8; color: #fff; font: 700 1.1rem var(--display); text-decoration: none; }
+.shell-student:has(.quiz-call) main.page { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+@media (prefers-reduced-motion: reduce) { .quiz-options i { transition: none; } }
