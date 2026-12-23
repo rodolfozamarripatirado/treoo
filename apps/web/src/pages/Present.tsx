@@ -209,7 +209,7 @@ export function Present() {
 
       <Dialog open={finish} onClose={() => setFinish(false)} label="Finish class">
         <h2>Finish class</h2>
-        <p className="muted">This records the class as taught. Nothing is published to students until you choose to.</p>
+        <p className="muted">This records the class as taught. Students see nothing until you share it.</p>
         <ErrorNote msg={err} />
         <div className="stack">
           <label className="field">Notes for students<textarea rows={3} value={notes.sharedNotes} onChange={(e) => setNotes({ ...notes, sharedNotes: e.target.value })} /></label>
