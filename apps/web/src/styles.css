@@ -120,6 +120,7 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: var(--
 
 table.data { width: 100%; border-collapse: collapse; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-m); overflow: hidden; }
 .data th, .data td { text-align: left; padding: 10px 14px; border-top: 1px solid var(--rule); vertical-align: top; }
+.data tr.mid td { vertical-align: middle; }
 .data th { background: var(--paper); font-size: .85rem; color: var(--ink-soft); border-top: 0; }
 .table-wrap { overflow-x: auto; }
 
@@ -217,6 +218,7 @@ dialog::backdrop { background: rgba(27,35,64,.45); }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--rule); margin-bottom: 16px; }
 .tabs button { background: none; border: 0; padding: 10px 14px; font: 700 .95rem var(--body); color: var(--ink-soft); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -1px; }
 .tabs button[aria-selected='true'] { color: var(--ink); border-bottom-color: var(--mark); }
+@media (max-width: 420px) { .tabs button { padding: 10px 9px; } }
 
 .day-head { font-family: var(--display); font-size: 1.05rem; margin: 22px 0 8px; }
 .meter { height: 8px; background: var(--rule); border-radius: 99px; overflow: hidden; min-width: 80px; }

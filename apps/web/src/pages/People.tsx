@@ -49,7 +49,7 @@ export function People() {
       </div>
       {!people.data ? <Loading /> : (
         <div className="table-wrap"><table className="data"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th aria-label="Actions" /></tr></thead><tbody>
-          {people.data.map((p) => <tr key={p.id} style={{ verticalAlign: 'middle' }}><td>{p.role === 'admin' ? p.displayName : <Link to={`/${p.role}s/${p.id}`}>{p.displayName}</Link>}</td><td>{p.email}</td><td>{roleName(p.role)}</td>
+          {people.data.map((p) => <tr key={p.id} className="mid"><td>{p.role === 'admin' ? p.displayName : <Link to={`/${p.role}s/${p.id}`}>{p.displayName}</Link>}</td><td>{p.email}</td><td>{roleName(p.role)}</td>
             <td><div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
               <button className="btn quiet" aria-label={`Edit ${p.displayName}`} onClick={() => setEdit(p)}>Edit</button>
               {p.id !== me?.user.id && <button className="btn quiet" aria-label={`Remove ${p.displayName}`} onClick={() => setLeaving(p)}>Remove</button>}
@@ -60,7 +60,7 @@ export function People() {
         <details className="sheet" style={{ marginTop: 20 }}>
           <summary className="summary-head">Removed people ({former.data.length})</summary>
           <div className="table-wrap"><table className="data"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th aria-label="Actions" /></tr></thead><tbody>
-            {former.data.map((p) => <tr key={p.id} style={{ verticalAlign: 'middle' }}><td>{p.displayName}</td><td>{p.email}</td><td>{roleName(p.role)}</td>
+            {former.data.map((p) => <tr key={p.id} className="mid"><td>{p.displayName}</td><td>{p.email}</td><td>{roleName(p.role)}</td>
               <td style={{ textAlign: 'right' }}><button className="btn quiet" aria-label={`Bring back ${p.displayName}`} onClick={() => bringBack(p)}>Bring back</button></td></tr>)}
           </tbody></table></div>
         </details>
