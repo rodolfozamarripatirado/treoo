@@ -17,12 +17,13 @@ export function MyCalendar() {
   if (!data) return <Loading />;
   const items = [
     ...data.classes.map((c) => ({ date: c.scheduledOn.slice(0, 10), c })),
-    ...data.due.map((d) => ({ date: d.dueOn.slice(0, 10), d })),
+    // One line for all the tasks of a day: each question is in Tasks.
+    ...[...new Set(data.due.map((d) => d.dueOn.slice(0, 10)))].map((date) => ({ date, d: data.due.filter((x) => x.dueOn.slice(0, 10) === date) })),
     ...data.events.map((e) => ({ date: e.startsOn, e })),
   ];
   const toggle = async (e: CalEvent) => {
     setErr(null);
-    try { await api(`/portal/events/${e.id}/signup`, { method: e.signedUp ? 'DELETE' : 'POST' }); toast(e.signedUp ? 'Signup cancelled' : 'You are signed up'); reload(); }
+    try { await api(`/portal/events/${e.id}/signup`, { method: e.signedUp ? 'DELETE' : 'POST' }); toast(e.signedUp ? 'You are not going now' : 'You are going'); reload(); }
     catch (x) { setErr((x as Error).message); }
   };
   return (
@@ -31,18 +32,18 @@ export function MyCalendar() {
       <ErrorNote msg={err} />
       {items.length === 0 ? <p className="muted">Nothing coming up.</p> : agenda(items).map(([date, list]) => (
         <section key={date}>
-          <h2 className="day-head">{fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}{date === today() ? ' — today' : ''}</h2>
+          <h2 className="day-head">{fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}{date === today() ? ' (today)' : ''}</h2>
           <ul className="list">{list.map((it, i) => (
             <li key={i}>
               {'c' in it && it.c && it.c.status === 'cancelled' ? <div className="list-link"><strong>{it.c.groupName}</strong><span className="pill absent">Cancelled</span><span className="muted small">{it.c.cancelledReason}</span></div>
                 : 'c' in it && it.c && (it.c.published ? <Link className="list-link" to={`/me/classes/${it.c.id}`}><strong>{it.c.startTime ? `${it.c.startTime.slice(0, 5)} ` : ''}{it.c.groupName}</strong><span className="pill">Class</span><span className="muted small">{it.c.topic}</span></Link>
                 : <div className="list-link"><strong>{it.c.startTime ? `${it.c.startTime.slice(0, 5)} ` : ''}{it.c.groupName}</strong><span className="pill">Class</span><span className="muted small">{it.c.topic ?? ''}</span></div>)}
-              {'d' in it && it.d && <Link className="list-link" to="/me/tasks"><strong>Task due</strong><span className="pill draft">Deadline</span><span className="muted small">{it.d.prompt}</span></Link>}
+              {'d' in it && it.d && <Link className="list-link" to="/me/tasks"><strong>{it.d.length === 1 ? '1 task' : `${it.d.length} tasks`}</strong><span className="pill draft">Last day</span><span className="muted small">Open my tasks</span></Link>}
               {'e' in it && it.e && (
                 <div className="list-link">
                   <strong>{it.e.title}</strong><span className={`pill ${it.e.kind === 'holiday' ? 'absent' : it.e.kind === 'exam' ? 'draft' : 'ready'}`}>{KIND_LABEL[it.e.kind]}</span>
-                  <span className="muted small">{[it.e.description, it.e.endsOn !== it.e.startsOn ? `until ${fmtDate(it.e.endsOn)}` : null, it.e.siteName, it.e.signupOpen && it.e.capacity ? `${Math.max(0, it.e.capacity - it.e.signups)} places left` : null].filter(Boolean).join(', ')}</span>
-                  {it.e.signupOpen && <button className={`btn ${it.e.signedUp ? '' : 'primary'}`} style={{ gridColumn: '1 / -1', justifySelf: 'start' }} onClick={() => toggle(it.e!)}>{it.e.signedUp ? 'Cancel signup' : 'Sign up'}</button>}
+                  <span className="muted small">{[it.e.description?.trim().replace(/\.$/, ''), it.e.endsOn !== it.e.startsOn ? `until ${fmtDate(it.e.endsOn)}` : null, it.e.siteName, it.e.signupOpen && it.e.capacity ? `${Math.max(0, it.e.capacity - it.e.signups)} places left` : null].filter(Boolean).join(', ')}</span>
+                  {it.e.signupOpen && <button className={`btn ${it.e.signedUp ? '' : 'primary'}`} style={{ gridColumn: '1 / -1', justifySelf: 'start' }} onClick={() => toggle(it.e!)}>{it.e.signedUp ? 'I can’t go' : 'I want to go'}</button>}
                 </div>
               )}
             </li>
@@ -62,18 +63,18 @@ export function ReviewMistakes() {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   if (error) return <ErrorNote msg={error} />;
   if (!data) return <Loading />;
-  if (!data.length) return <div className="empty"><p>No mistakes to review. Tasks where your answer was not fully right will appear here.</p></div>;
+  if (!data.length) return <div className="empty"><p>No mistakes to look at. If an answer is not right, it will show here.</p></div>;
   const show = (r: ReviewItem, v: unknown) => r.type === 'single_choice' ? r.options?.[v as number] : r.type === 'true_false' ? (v ? 'True' : 'False') : r.type === 'gap_fill' ? (v as string[][] | string[]).map((x) => (Array.isArray(x) ? x.join(' / ') : x)).join(', ') : String(v ?? '');
   return (
     <div className="stack">
-      <p className="muted" style={{ margin: 0 }}>Try to remember the right answer before you reveal it. Practising here does not change your marks.</p>
+      <p className="muted" style={{ margin: 0 }}>Think of the right answer, then look. This does not change your marks.</p>
       {data.map((r) => (
         <article key={r.assignmentId} className="sheet stack">
-          <div className="muted small">{r.topic ?? 'General'}, you scored {r.score}/{r.points}</div>
+          <div className="muted small">{r.topic ?? 'General'}, {r.score} out of {r.points}</div>
           <h3 style={{ margin: 0 }}>{r.prompt}</h3>
           <p style={{ margin: 0 }}>Your answer: <strong>{show(r, r.answer)}</strong></p>
-          {open[r.assignmentId] ? (<div className="notice info"><p>Correct answer: <strong>{r.correctAnswer == null ? 'see your teacher’s feedback' : show(r, r.correctAnswer)}</strong></p>{r.feedback && <p style={{ marginTop: 6 }}>Teacher: {r.feedback}</p>}</div>)
-            : <button className="btn" style={{ justifySelf: 'start' }} onClick={() => setOpen({ ...open, [r.assignmentId]: true })}>Show the answer</button>}
+          {open[r.assignmentId] ? (<div className="notice info">{r.correctAnswer != null && <p>Correct answer: <strong>{show(r, r.correctAnswer)}</strong></p>}{r.feedback && <p>Your teacher says: {r.feedback}</p>}{r.correctAnswer == null && !r.feedback && <p>Ask your teacher about this one.</p>}</div>)
+            : <button className="btn" style={{ justifySelf: 'start' }} onClick={() => setOpen({ ...open, [r.assignmentId]: true })}>{r.correctAnswer == null ? 'See what my teacher said' : 'Show the answer'}</button>}
         </article>
       ))}
     </div>
@@ -137,8 +138,8 @@ export function GoalsAndAssessments() {
           <button className="btn" disabled={!text.trim()} onClick={async () => { await api('/portal/goals', { body: { text, targetDate: date || null } }); setText(''); setDate(''); goals.reload(); }}>Add goal</button>
         </div></div>
       </details>
-      <details className="sheet more"><summary className="summary-head">My assessments</summary>
-      <p className="muted small">CEFR levels here are estimates from your academy’s assessments, not official certificates.</p>
+      <details className="sheet more"><summary className="summary-head">My tests</summary>
+      <p className="muted small">The levels (A1 to C2) are what your school thinks. They are not an official certificate.</p>
       {assessments.data ? <AssessmentList items={assessments.data} /> : <Loading />}
       </details>
     </>
