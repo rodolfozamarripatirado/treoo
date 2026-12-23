@@ -35,7 +35,7 @@ async function publishedCase(){
  const sam=await login('sam@northbridge.demo');
  const m=(await app.inject({method:'POST',url:'/api/materials',payload:{title:'First material',source:'Original source',text:'FIRST published transcription'},...ana})).json();
  // Use a real stored original, not a fake database key.
- const key=await app.svc.storage.save(IDS.academyA,png,'png');
+ const key=await app.svc.storage.save(IDS.academyA,png,'png',10);
  await db.execute(sql`update treoo.material set storage_key=${key},mime_type='image/png' where id=${m.id}`);
  const l=(await app.inject({method:'POST',url:'/api/lessons',payload:{title:'Revision ONE',materialId:m.id,activities:[{title:'Activity ONE'}]},...ana})).json();
  const s=(await app.inject({method:'POST',url:'/api/sessions',payload:{groupId:IDS.groupB1,scheduledOn:'2026-12-15',lessonId:l.id},...ana})).json();

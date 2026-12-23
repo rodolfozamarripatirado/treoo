@@ -11,6 +11,12 @@ const EnvSchema = z.object({
   UPLOAD_DIR: z.string().default('./data/uploads'),
   MAX_UPLOAD_MB: z.coerce.number().positive().default(10),
   LOGIN_RATE_LIMIT: z.coerce.number().int().positive().default(10),
+  /** Space for the files of one school. A trial school gets less, because anyone can open one. */
+  SCHOOL_MB: z.coerce.number().positive().default(2000),
+  TRIAL_SCHOOL_MB: z.coerce.number().positive().default(60),
+  /** Questions to a real AI per day: for one person and for the whole installation. */
+  AI_DAILY_PERSON: z.coerce.number().int().positive().default(300),
+  AI_DAILY_TOTAL: z.coerce.number().int().positive().default(3000),
   SESSION_TTL_HOURS: z.coerce.number().positive().default(12),
   COOKIE_SECURE: z.enum(['true', 'false', 'auto']).default('auto'),
   /** Lets anyone who can open the app try it in a private copy of the demo school, without an account. */

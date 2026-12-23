@@ -4,9 +4,11 @@ import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
+import { BlockList, isIP } from 'node:net';
 import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import { createAiAdapter, type AiAdapter } from './ai/adapter.js';
+import { aiUser, withBudget } from './ai/budget.js';
 import { COOKIE_NAME, loadAuth } from './auth/context.js';
 import type { Db } from './db/client.js';
 import type { Env } from './env.js';
@@ -40,6 +42,18 @@ import { calendarRoutes } from './routes/calendar.js';
 import { staffRoutes } from './routes/staff.js';
 import { teacherFeedbackRoutes } from './routes/teacher-feedback.js';
 
+const PRIVATE = new BlockList();
+PRIVATE.addSubnet('127.0.0.0', 8); PRIVATE.addSubnet('10.0.0.0', 8); PRIVATE.addSubnet('172.16.0.0', 12); PRIVATE.addSubnet('192.168.0.0', 16);
+PRIVATE.addAddress('::1', 'ipv6'); PRIVATE.addSubnet('fc00::', 7, 'ipv6');
+/**
+ * One proxy on this machine or its Docker network stands in front and adds the visitor's address at the end.
+ * Whatever comes before was written by the visitor, who could otherwise pick a new address to skip the limits.
+ */
+const trustOneProxy = (address: string, hop: number) => {
+  const a = address.replace(/^::ffff:(?=\d+\.)/i, '');
+  return hop === 0 && isIP(a) !== 0 && PRIVATE.check(a, isIP(a) === 6 ? 'ipv6' : 'ipv4');
+};
+
 export interface Deps {
   env: Env;
   db: Db;
@@ -58,9 +72,9 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: env.NODE_ENV === 'test' ? false : { level: 'info', redact: ['req.headers.cookie', 'req.headers.authorization'] },
     bodyLimit: 2 * 1024 * 1024,
-    trustProxy: true,
+    trustProxy: trustOneProxy,
   });
-  const svc: AppServices = { env, db, ai: deps.ai ?? createAiAdapter(env, (e) => app.log.info(e, 'ai')), storage: deps.storage ?? new Storage(path.resolve(env.UPLOAD_DIR)) };
+  const svc: AppServices = { env, db, ai: withBudget(deps.ai ?? createAiAdapter(env, (e) => app.log.info(e, 'ai')), db, env), storage: deps.storage ?? new Storage(path.resolve(env.UPLOAD_DIR)) };
   app.decorate('svc', svc);
   app.decorateRequest('auth', null);
 
@@ -76,13 +90,22 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   app.addHook('onRequest', async (req) => {
     if (!req.url.startsWith('/api/') || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return;
     const origin = req.headers.origin;
-    if (origin && new URL(origin).host !== req.headers.host) throw new HttpError(403, 'bad_origin', 'Request origin not allowed.');
+    if (origin && (!URL.canParse(origin) || new URL(origin).host !== req.headers.host)) throw new HttpError(403, 'bad_origin', 'Request origin not allowed.');
+  });
+
+  // Runs once the body is read, so everything the handler starts knows whose AI questions it is asking.
+  app.addHook('preHandler', (req, _reply, done) => {
+    if (req.auth) aiUser.run({ userId: req.auth.userId, academyId: req.auth.academyId, ip: req.ip }, done); else done();
   });
 
   app.addHook('onSend', async (_req, reply) => {
     reply.header('x-content-type-options', 'nosniff');
     reply.header('referrer-policy', 'same-origin');
     reply.header('x-frame-options', 'DENY');
+    // Pages only run and load what this server sends.
+    if (String(reply.getHeader('content-type')).startsWith('text/html')) {
+      reply.header('content-security-policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    }
   });
 
   app.setErrorHandler((err, req, reply) => {

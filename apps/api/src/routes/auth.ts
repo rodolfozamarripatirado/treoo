@@ -1,5 +1,5 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { COOKIE_NAME, openSession } from '../auth/context.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
@@ -19,7 +19,18 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     .from(membership).innerJoin(academy, eq(academy.id, membership.academyId))
     .where(eq(membership.userId, userId)).orderBy(academy.name);
 
-  app.post('/login', { config: { rateLimit: {
+  // Checking a password is slow on purpose, so one connection cannot ask for many, whatever emails it tries.
+  let minute = 0;
+  const tries = new Map<string, number>();
+  const perConnection = async (req: FastifyRequest) => {
+    const now = Math.floor(Date.now() / 60_000);
+    if (now !== minute) { minute = now; tries.clear(); }
+    const n = (tries.get(req.ip) ?? 0) + 1;
+    tries.set(req.ip, n);
+    if (n > env.LOGIN_RATE_LIMIT * 10) throw new HttpError(429, 'too_many_requests', 'Too many attempts. Wait a minute and try again.');
+  };
+
+  app.post('/login', { preHandler: perConnection, config: { rateLimit: {
     max: env.LOGIN_RATE_LIMIT, timeWindow: '1 minute',
     keyGenerator: (req) => `${req.ip}:${String((req.body as { email?: unknown } | undefined)?.email ?? '').toLowerCase().slice(0, 200)}`,
   } } }, async (req, reply) => {

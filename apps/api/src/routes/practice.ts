@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { keepCorrect } from '../ai/answer-check.js';
+import { AiLimitError } from '../ai/errors.js';
 import { AiUnavailableError, PracticeSummarySchema, type PracticeItemDraft, type PracticeSummary } from '../ai/adapter.js';
 import { ctx, type Ctx } from '../auth/context.js';
 import type { Db } from '../db/client.js';
@@ -126,7 +127,7 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
   const { db, ai } = app.svc;
 
   const requireAi = (e: unknown): never => {
-    if (e instanceof AiUnavailableError) throw new HttpError(503, 'ai_unavailable', `${e.message} Try again in a few minutes. The sets you already started and your homework still work.`);
+    if (e instanceof AiUnavailableError) throw new HttpError(503, 'ai_unavailable', `${e.message}${e instanceof AiLimitError ? '' : ' Try again in a few minutes.'} The sets you already started and your homework still work.`);
     throw e;
   };
 

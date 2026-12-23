@@ -8,6 +8,7 @@ import {
   teacherAttendance, teacherObservation, teacherPayRate, teacherProfile, teacherWorkEntry,
 } from '../db/schema.js';
 import { memberRole } from '../lib/access.js';
+import { accountEmail } from '../lib/accounts.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { academyTimeZone, localToday } from '../lib/schedule.js';
 import { feedbackSummary, observations } from '../lib/staff-reviews.js';
@@ -361,10 +362,11 @@ export const staffRoutes: FastifyPluginAsync = async (app) => {
       const [p] = await tx.select().from(candidate).where(and(eq(candidate.id, id), eq(candidate.academyId, c.academyId))).for('update');
       if (!p) throw notFound('Candidate');
       if (p.stage === 'hired') throw conflict('This person was already hired.');
-      let [user] = await tx.select().from(appUser).where(sql`lower(${appUser.email}) = lower(${p.email})`);
+      const email = accountEmail(req.auth!.email, p.email);
+      let [user] = await tx.select().from(appUser).where(sql`lower(${appUser.email}) = lower(${email})`);
       if (!user) {
         if (!b.password) throw badRequest('Set a first password for this new account.');
-        [user] = await tx.insert(appUser).values({ email: p.email, displayName: p.name, passwordHash: await hashPassword(b.password) }).returning();
+        [user] = await tx.insert(appUser).values({ email, displayName: p.name, passwordHash: await hashPassword(b.password) }).returning();
       }
       const added = await tx.insert(membership).values({ academyId: c.academyId, userId: user!.id, role: 'teacher' }).onConflictDoNothing().returning();
       if (!added.length) throw conflict('Someone with this email already belongs to the academy.');

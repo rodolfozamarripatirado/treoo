@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { ctx } from '../auth/context.js';
 import { hashPassword } from '../auth/password.js';
 import { appUser, membership } from '../db/schema.js';
+import { accountEmail } from '../lib/accounts.js';
 import { conflict } from '../lib/errors.js';
 import { parse, reqText } from '../lib/validate.js';
 
@@ -28,11 +29,12 @@ export const peopleRoutes: FastifyPluginAsync = async (app) => {
       role: z.enum(['admin', 'teacher', 'student']),
       password: z.string().min(10, 'Use at least 10 characters.').max(200).optional(),
     }), req.body);
+    const email = accountEmail(req.auth!.email, body.email);
     const result = await db.transaction(async (tx) => {
-      let [user] = await tx.select().from(appUser).where(sql`lower(${appUser.email}) = lower(${body.email})`);
+      let [user] = await tx.select().from(appUser).where(sql`lower(${appUser.email}) = lower(${email})`);
       if (!user) {
         if (!body.password) throw conflict('Set an initial password for this new account.');
-        [user] = await tx.insert(appUser).values({ email: body.email, displayName: body.displayName, passwordHash: await hashPassword(body.password) }).returning();
+        [user] = await tx.insert(appUser).values({ email, displayName: body.displayName, passwordHash: await hashPassword(body.password) }).returning();
       }
       const inserted = await tx.insert(membership).values({ academyId: c.academyId, userId: user!.id, role: body.role }).onConflictDoNothing().returning();
       if (!inserted.length) throw conflict('This person is already a member of the academy.');
