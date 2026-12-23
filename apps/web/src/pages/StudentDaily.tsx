@@ -10,7 +10,7 @@ interface Question {
   answered: boolean; answer?: number | string[]; score?: number; correctAnswer?: number | string[][] | null; explanation?: string | null;
 }
 interface Set {
-  id: string; topic: string; origin: string; answered: number; total: number; items: Question[];
+  id: string; topic: string; origin: string; answered: number; total: number; writing: boolean; items: Question[];
   daily: null | { right: number; total: number; fixed: number; fixedSkills: string[]; again: string[] };
 }
 
@@ -29,20 +29,37 @@ export function StudentDaily() {
     } catch (e) { setErr((e as Error).message); }
   }, []);
   useEffect(() => { void open(); }, [open]);
+  const next = set?.items.find((i) => !i.answered);
+  const missing = !!set && !set.daily && set.items.length < set.total;
+  const waiting = !!set && !set.daily && !shown;
+  // The last questions are written while the student answers the first ones.
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (!set || !(missing || waiting)) return;
+    const t = setTimeout(async () => {
+      try {
+        const s = await (set.writing ? api<Set>(`/portal/practice/${set.id}`) : api<Set>('/portal/practice/daily', { method: 'POST' }));
+        // An answer sent meanwhile is newer than this copy.
+        setSet((cur) => (cur && s.answered < cur.answered ? { ...cur } : s));
+      } catch { setTries((n) => n + 1); }
+    }, set.writing ? 2000 : 4000);
+    return () => clearTimeout(t);
+  }, [set, missing, waiting, tries]);
+  useEffect(() => { if (!shown && next) setShown(next.id); }, [shown, next]);
 
   if (err && !set) return <div className="one ready"><Treo mood="oops" /><h1>Your practice isn’t ready</h1><ErrorNote msg={err} /><button className="btn primary wide" onClick={() => void open()}>Try again</button><Link className="btn quiet wide" to="/me">Go home</Link></div>;
   if (!set) return <div className="one ready" role="status"><Treo mood="think" /><h1>Getting your 5 minutes ready…</h1></div>;
-  if (done && set.daily) return <Result r={set.daily} topic={set.topic} />;
+  if ((done || !shown) && set.daily) return <Result r={set.daily} topic={set.topic} />;
   const at = set.items.findIndex((i) => i.id === shown);
   const q = set.items[at];
-  if (!q) return null;
-  const next = set.items.find((i) => !i.answered);
+  if (!q) return <div className="one ready" role="status"><Treo mood="think" /><h1>Well done, you’re fast!</h1><p>Your next question is almost ready.</p></div>;
   return (
     <>
-      <div className="dots" role="img" aria-label={`Question ${at + 1} of ${set.items.length}`}>
+      <div className="dots" role="img" aria-label={`Question ${at + 1} of ${set.total}`}>
         {set.items.map((i) => <i key={i.id} className={i.id === q.id && !i.answered ? 'now' : !i.answered ? '' : (i.score ?? 0) >= 1 ? 'yes' : 'no'} />)}
+        {Array.from({ length: Math.max(0, set.total - set.items.length) }, (_, n) => <i key={n} />)}
       </div>
-      <Ask key={q.id} q={q} set={set} topic={set.topic} last={!next} onAnswered={setSet} onNext={() => next ? setShown(next.id) : setDone(true)} />
+      <Ask key={q.id} q={q} set={set} topic={set.topic} last={!next && !missing} onAnswered={setSet} onNext={() => next ? setShown(next.id) : missing ? setShown(null) : setDone(true)} />
     </>
   );
 }
