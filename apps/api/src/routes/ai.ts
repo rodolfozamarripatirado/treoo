@@ -5,6 +5,7 @@ import { AiUnavailableError } from '../ai/adapter.js';
 import { ClassPlanSchema } from '../ai/class-plan.js';
 import { ctx } from '../auth/context.js';
 import { HttpError, badRequest } from '../lib/errors.js';
+import { mixOptions } from '../lib/mix-options.js';
 import { hiderFor } from '../lib/privacy.js';
 import { optText, parse, reqText } from '../lib/validate.js';
 import { getMaterial } from './materials.js';
@@ -64,6 +65,11 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
     try {
       const people = await hiderFor(db, c);
       const made = await ai.draftLesson({ sourceText: people.hide(text), level: body.level, topic: topic && people.hide(topic), totalMinutes: body.totalMinutes ?? null, preferences: body.preferences && people.hide(body.preferences) });
+      made.draft.exercises = made.draft.exercises.map((x) => {
+        if (x.type !== 'single_choice' || typeof x.correctAnswer !== 'number' || !x.options?.[x.correctAnswer]) return x;
+        const { options, answer } = mixOptions(x.options, x.correctAnswer);
+        return { ...x, options, correctAnswer: answer };
+      });
       let checked = true;
       try {
         made.draft.exercises = await keepCorrect(ai, made.draft.exercises, (x) => (

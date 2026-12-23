@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ONE_RIGHT } from './answer-check.js';
 import { placeAnswer, setsFor } from './practice-bank.js';
 import { classPlanJsonSchema, classPlanPrompt, mockClassPlan, readClassPlan, type ClassPlanReply, type ClassPlanRequest } from './class-plan.js';
 import type { AiTask } from './teacher-tasks.js';
@@ -228,7 +229,8 @@ function draftPrompt(r: DraftRequest): string {
     `Total class time: ${r.totalMinutes ?? 60} minutes; activity durations should add up to roughly that.`,
     r.preferences ? `The teacher asked for this (follow it closely): ${r.preferences}` : '',
     'Include 3 to 7 activities with clear instructions for the teacher, and 2 to 5 practice exercises for students.',
-    'For single_choice give 3-4 options and correctAnswer as the 0-based index. For true_false correctAnswer is a boolean.',
+    `For single_choice give 3-4 options and correctAnswer as the 0-based index. ${ONE_RIGHT}`,
+    'For true_false correctAnswer is a boolean.',
     'For short_answer correctAnswer is a model answer string. Do not invent facts that are not supported by the source.',
     'Also write a teacherGuide in British English, addressed to the teacher (never to students):',
     '- overview: how this class runs from start to finish and why the stages are in this order;',
@@ -302,7 +304,7 @@ const practiceSummaryJsonSchema = {
 
 function practicePrompt(r: PracticeGenerationRequest): string {
   const format = r.type === 'single_choice'
-    ? 'Each item is single_choice: write a short question or a sentence with a choice, give 4 options and correctAnswer as the 0-based index of the correct option.'
+    ? 'Each item is single_choice: write a short question or a sentence with a choice, give 4 options and correctAnswer as the 0-based index of the correct option. ' + ONE_RIGHT
     : r.type === 'gap_fill'
       ? 'Each item is gap_fill: write one or two sentences with 1 to 3 gaps. Mark each gap as {{answer}} or {{answer|alternative}} in the prompt, and end the prompt with the base word of every gap in brackets, in order, so that only one answer is possible: "She {{went}} to Paris last summer. (go)" or "If he {{had left|\'d left}} earlier, he {{would not have missed|wouldn\'t have missed}} it. (leave, not miss)". When an answer needs another word, such as never, already or much, show it with its base word: "She {{has never flown}}. (never + fly)". An item without the base words is thrown away; never write a grammar name there. Gap only words that have a base word (verbs, comparatives, word formation). Accept every correct form of the base word as an alternative, with contractions and with both the simple and the continuous form when both are right: {{have lived|have been living}}. Never put a word in brackets that is already in the sentence. Set options to null and correctAnswer to null.'
       : 'Each item is short_answer: ask the student to write one or two complete sentences. Give a modelAnswer the student can compare with, and set options and correctAnswer to null.';

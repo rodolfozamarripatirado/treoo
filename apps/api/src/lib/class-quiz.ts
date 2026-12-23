@@ -4,19 +4,20 @@ import { keepCorrect } from '../ai/answer-check.js';
 import type { Ctx } from '../auth/context.js';
 import type { Db } from '../db/client.js';
 import { classQuiz, exercise, lesson, studentGroup, type classSession, type QuizQuestion } from '../db/schema.js';
+import { mixOptions } from './mix-options.js';
 import { hiderFor } from './privacy.js';
 
 export const QUIZ_TOTAL = 5;
 /** From this share of right answers on, the group knows it. */
 const KNOWN = 0.7;
 
-const keyOf = (q: Pick<QuizQuestion, 'prompt' | 'options'>) => [q.prompt, ...q.options].join('|').toLowerCase();
+const keyOf = (q: Pick<QuizQuestion, 'prompt' | 'options'>) => [q.prompt, ...[...q.options].sort()].join('|').toLowerCase();
 
 /** A lesson exercise as a question that is answered with one tap. Null when it needs writing. */
 function fromExercise(e: typeof exercise.$inferSelect, topic: string): QuizQuestion | null {
   const base = { skill: e.topic?.trim().slice(0, 80) || topic, explanation: null };
   if (e.type === 'true_false' && typeof e.correctAnswer === 'boolean') return { ...base, prompt: `True or false? ${e.prompt}`, options: ['True', 'False'], answer: e.correctAnswer ? 0 : 1 };
-  if (e.type === 'single_choice' && typeof e.correctAnswer === 'number' && e.options?.[e.correctAnswer]) return { ...base, prompt: e.prompt, options: e.options, answer: e.correctAnswer };
+  if (e.type === 'single_choice' && typeof e.correctAnswer === 'number' && e.options?.[e.correctAnswer]) return { ...base, prompt: e.prompt, ...mixOptions(e.options, e.correctAnswer) };
   return null;
 }
 
@@ -39,13 +40,13 @@ export async function quizQuestions(db: Db, ai: AiAdapter, c: Ctx, s: typeof cla
     const about = people.hide([topic, l?.objective].filter(Boolean).join('. ').slice(0, 600));
     for (let tries = 0; questions.length < QUIZ_TOTAL && tries < 3; tries++) {
       const missing = QUIZ_TOTAL - questions.length;
-      const res = await ai.generatePractice({ topic: about, stage: 'b1_choice', cefr: level ?? 'B1', type: 'single_choice', count: missing + 2, difficulty: 'easy', offset: seen.size + tries * 5 });
+      const res = await ai.generatePractice({ topic: about, stage: 'b1_choice', cefr: level ?? 'B1', type: 'single_choice', count: missing + 3, difficulty: 'easy', offset: seen.size + tries * 5 });
       const drafts = res.items.flatMap((i): QuizQuestion[] => {
         const options = (i.options ?? []).map((o) => o.trim());
         const answer = i.correctAnswer;
         // The position of the answer only holds if no option is dropped.
         if (i.type !== 'single_choice' || typeof answer !== 'number' || options.length < 2 || options.some((o) => !o) || !options[answer] || !i.prompt.trim()) return [];
-        return [{ skill: (i.skill || topic).trim().slice(0, 80), prompt: i.prompt.trim(), options, answer, explanation: i.explanation?.trim() || null }];
+        return [{ skill: (i.skill || topic).trim().slice(0, 80), prompt: i.prompt.trim(), ...mixOptions(options, answer), explanation: i.explanation?.trim() || null }];
       });
       const good = await keepCorrect(ai, drafts, (q) => ({ type: 'single_choice', prompt: q.prompt, options: q.options, answer: q.answer }), (q) => q);
       const had = questions.length;

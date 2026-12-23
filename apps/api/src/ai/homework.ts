@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { hasClue, showAllWords } from './answer-check.js';
+import { ONE_RIGHT, hasClue, showAllWords } from './answer-check.js';
 import { placeAnswer, setsFor } from './practice-bank.js';
 import { DATA_ONLY, quoted } from './quote.js';
 import type { AiTask } from './teacher-tasks.js';
@@ -25,7 +25,7 @@ export const homeworkTask = (r: { topic: string; level: string | null; goal: str
     DATA_ONLY,
     quoted(`Topic: ${r.topic}. Level: ${r.level ?? 'not given'}. Goal: ${r.goal ?? 'not given'}.`),
     'Write exactly six questions on that topic at that level, easiest first, each with a single clear answer: two single_choice, three gap_fill and one short_answer.',
-    'single_choice: three options; answer is the position of the right one, starting at 0.',
+    `single_choice: three options; answer is the position of the right one, starting at 0. ${ONE_RIGHT}`,
     'gap_fill: one natural sentence with one gap written as {{answer}} or {{answer|other correct answer}}, and always the base word in brackets at the end, so that only one answer is possible: "She {{went}} to Paris last summer. (go)". When the answer needs another word, such as never, not or much, show it too: (never + fly). Never leave out the base word and never write a grammar name there. Accept every correct form of it, such as {{did not see|didn\'t see}} or {{have lived|have been living}}, and never put a word in brackets that is already in the sentence.',
     'short_answer: ask for two or three sentences about the student’s own life that need the language of the class.',
     'Every answer you mark as right must be fully correct standard British English, and every other option clearly wrong. Check comparatives, tenses and prepositions before you answer. No sentence may contradict itself.',

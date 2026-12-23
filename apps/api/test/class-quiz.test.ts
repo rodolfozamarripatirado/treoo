@@ -104,6 +104,7 @@ describe('class quiz', () => {
     ].map((e) => ({ ...e, academyId, ownerId: IDS.ana, lessonId: l!.id })));
     const q = await stored((await post(`/sessions/${await newClass({ lessonId: l!.id })}/quiz`, ana)).json().quiz.id);
     expect(q.questions).toHaveLength(5);
+    // Their right answers survive the new order.
     const own = q.questions.filter((x) => /return ticket|the lights/.test(x.prompt));
     expect(own.map((x) => x.options[x.answer]).sort()).toEqual(['False', 'at']);
     expect((await post(`/sessions/${await newClass({ lessonId: l!.id })}/quiz`, ana, {}, offline)).json().quiz.total).toBe(2);
