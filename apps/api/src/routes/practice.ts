@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, isNotNull, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { AiUnavailableError, PracticeSummarySchema, type PracticeItemDraft, type PracticeSummary } from '../ai/adapter.js';
 import { ctx, type Ctx } from '../auth/context.js';
@@ -36,6 +36,9 @@ interface GeneratedRow {
 
 const norm = (x: string) => x.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim();
 const clamp01 = (n: number) => Math.min(1, Math.max(0, Math.round(n * 100) / 100));
+
+/** Limits count per student, not per IP: a whole class usually shares the academy's connection. */
+const perStudent = (req: FastifyRequest) => req.auth?.userId ?? req.ip;
 
 /** Shape a generated item for its stage. Returns null when the item cannot be graded. */
 function toGenerated(raw: PracticeItemDraft, stage: Stage, position: number, topic: string): GeneratedRow | null {
@@ -111,7 +114,7 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
   };
 
   /** Generate and store a full 100-exercise set. */
-  app.post('/practice', { config: { rateLimit: { max: 6, timeWindow: '5 minutes' } } }, async (req, reply) => {
+  app.post('/practice', { config: { rateLimit: { max: 6, timeWindow: '5 minutes', keyGenerator: perStudent } } }, async (req, reply) => {
     const c = ctx(req, 'student');
     const { topic } = parse(z.object({ topic: z.string().trim().min(3, 'Describe what you want to practise.').max(600, 'Keep the topic under 600 characters.') }), req.body);
     const rows: GeneratedRow[] = [];
@@ -232,7 +235,7 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
   });
 
   /** Answer one exercise. Closed items are auto-scored; written answers are evaluated by the AI. */
-  app.post('/practice/:id/items/:itemId/answer', { config: { rateLimit: { max: 180, timeWindow: '1 minute' } } }, async (req, reply) => {
+  app.post('/practice/:id/items/:itemId/answer', { config: { rateLimit: { max: 180, timeWindow: '1 minute', keyGenerator: perStudent } } }, async (req, reply) => {
     const c = ctx(req, 'student');
     const { id, itemId } = parse(z.object({ id: z.string().uuid(), itemId: z.string().uuid() }), req.params);
     const { s: session } = await loadSession(db, c, id);

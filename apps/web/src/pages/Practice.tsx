@@ -111,7 +111,7 @@ function PracticeRecord() {
         <section className="sheet stack">
           <h2 style={{ margin: 0 }}>My practice</h2>
           <p style={{ fontFamily: 'var(--display)', fontSize: '2rem', margin: 0 }}>{data.totals.answered} exercises</p>
-          <p className="muted" style={{ margin: 0 }}>{data.totals.sessions} sets started, {data.totals.completed} completed{data.totals.accuracyPct == null ? '' : `, ${data.totals.accuracyPct}% accuracy`}</p>
+          <p className="muted" style={{ margin: 0 }}>{data.totals.sessions} {data.totals.sessions === 1 ? 'set' : 'sets'} started, {data.totals.completed} completed{data.totals.accuracyPct == null ? '' : `, ${data.totals.accuracyPct}% accuracy`}</p>
         </section>
         <section className="sheet stack">
           <h2 style={{ margin: 0 }}>AI recap</h2>
@@ -164,9 +164,11 @@ function PracticeSession({ id }: { id: string }) {
   if (!data) return <Loading />;
   const firstOpen = data.items.find((i) => !i.answered);
   const current = data.items.find((i) => i.id === currentId) ?? firstOpen;
-  const nextOpen = current ? data.items.find((i) => i.position > current.position && !i.answered) : undefined;
+  const nextOpen = current ? data.items.find((i) => i.position > current.position && !i.answered) ?? data.items.find((i) => i.id !== current.id && !i.answered) : undefined;
   const answeredInStage = (stage: string) => data.items.filter((i) => i.stage === stage && i.answered).length;
-  const jumpToStage = (stage: string) => { const first = data.items.find((i) => i.stage === stage && !i.answered); if (first) setCurrentId(first.id); };
+  /** First open exercise of the stage, or its first exercise to review when the stage is finished. */
+  const jumpToStage = (stage: string) => { const inStage = data.items.filter((i) => i.stage === stage); const target = inStage.find((i) => !i.answered) ?? inStage[0]; if (target) setCurrentId(target.id); };
+  const neighbour = (step: -1 | 1) => current && data.items.find((i) => i.position === current.position + step && i.answered);
   const setGap = (idx: number, val: string) => {
     const arr = Array.isArray(answer) ? [...answer] : Array(current?.gaps ?? 0).fill('');
     arr[idx] = val; setAnswer(arr);
@@ -231,7 +233,11 @@ function PracticeSession({ id }: { id: string }) {
               {current.explanation && <p className="muted small" style={{ margin: 0 }}>{current.explanation}</p>}
               {current.strengths && current.strengths.length > 0 && <p className="small" style={{ margin: 0 }}>Good: {current.strengths.join('; ')}</p>}
               {current.weaknesses && current.weaknesses.length > 0 && <p className="small" style={{ margin: 0 }}>Work on: {current.weaknesses.join('; ')}</p>}
-              <button className="btn primary" style={{ justifySelf: 'start' }} onClick={() => setCurrentId(nextOpen?.id ?? null)}>{nextOpen ? 'Next exercise' : 'Finish and see my recap'}</button>
+              <div className="row">
+                <button className="btn primary" onClick={() => setCurrentId(nextOpen?.id ?? null)}>{nextOpen ? 'Next exercise' : 'See my recap'}</button>
+                {neighbour(-1) && <button className="btn quiet" onClick={() => setCurrentId(neighbour(-1)!.id)}>Previous answer</button>}
+                {neighbour(1) && <button className="btn quiet" onClick={() => setCurrentId(neighbour(1)!.id)}>Next answer</button>}
+              </div>
             </>
           ) : (
             <>
@@ -273,7 +279,7 @@ function PracticeSession({ id }: { id: string }) {
               <section className="sheet stack" style={{ marginTop: 16 }}>
                 <h2 style={{ margin: 0 }}>Next steps</h2>
                 <p style={{ margin: 0 }}>{data.summary.advice}</p>
-                <AiPill origin={data.origin} />
+                <div><AiPill origin={data.origin} /></div>
               </section>
             </>
           ) : <div className="empty"><p>All 100 exercises answered. Your recap is being prepared.</p></div>}

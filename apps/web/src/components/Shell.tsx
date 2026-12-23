@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { useEffect } from 'react';
+import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { useSession } from '../session';
 import { Logo } from './ui';
 
@@ -21,6 +22,10 @@ function AcademySwitch({ className }: { className?: string }) {
 export function Shell() {
   const { me, logout } = useSession();
   const role = me?.active?.role ?? 'student';
+  const { pathname } = useLocation();
+  const navType = useNavigationType();
+  // A newly opened page starts at the top; Back and saves (replace) keep the scroll position.
+  useEffect(() => { if (navType === 'PUSH') window.scrollTo(0, 0); }, [pathname, navType]);
   return (
     <div className="shell">
       <header className="topbar-mobile"><span className="row"><Logo size={24} /><strong>Treoo</strong></span><AcademySwitch className="academy-switch" /></header>

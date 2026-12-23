@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError, api, fmtDate, saveWithRetry, type Activity, type Exercise, type Lesson, type Material, type TeacherGuide } from '../api';
 import { AiPill, Dialog, ErrorNote, Loading, RouteBar, useToast } from '../components/ui';
@@ -72,6 +72,8 @@ export function LessonEditor() {
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState<Lesson | null>(null);
   const [askPreview, setAskPreview] = useState(false);
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const [proposed, setProposed] = useState<(ExerciseDraft & { keep: boolean })[]>([]);
   const [material, setMaterial] = useState<Material | null>(null);
   const [showEditor, setShowEditor] = useState(true);
@@ -85,7 +87,7 @@ export function LessonEditor() {
     if (isNew) {
       const d = incoming?.draft;
       const f = toForm({ ...(d ?? { title: '' }), teacherGuide: d?.teacherGuide ?? null, materialId: incoming?.materialId ?? params.get('material'), activities: d?.activities ?? [] } as Lesson);
-      setForm(f); setSaved(''); setLesson(null);
+      setForm(f); setSaved(d ? '' : JSON.stringify(payload(f))); setLesson(null);
       setProposed((d?.exercises ?? []).map((e) => ({ ...e, keep: true })));
     } else {
       api<Lesson>(`/lessons/${id}`).then((l) => { setLesson(l); const f = toForm(l); setForm(f); setSaved(JSON.stringify(payload(f))); }).catch((e: Error) => setError(e.message));
@@ -106,6 +108,23 @@ export function LessonEditor() {
     return () => window.removeEventListener('beforeunload', h);
   }, [dirty]);
 
+  // Links inside Treoo do not trigger beforeunload, so ask here before edits are lost.
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: MouseEvent) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!a || a.target === '_blank' || a.origin !== window.location.origin) return;
+      e.preventDefault(); e.stopPropagation();
+      setLeaveTo(a.pathname + a.search);
+    };
+    document.addEventListener('click', h, true);
+    return () => document.removeEventListener('click', h, true);
+  }, [dirty]);
+
+  // The message sits at the top of a long form: bring it into view when saving fails.
+  useEffect(() => { if (error || fieldErr) errorRef.current?.scrollIntoView({ block: 'center' }); }, [error, fieldErr]);
+
   const routeActs = useMemo(() => form?.activities.map((a) => { const d = parseDuration(a.durationText); return { title: a.title, durationMinutes: typeof d === 'number' ? d : null }; }) ?? [], [form?.activities]);
 
   if (error && !form) return <ErrorNote msg={error} />;
@@ -124,10 +143,10 @@ export function LessonEditor() {
     return null;
   };
 
-  const save = async (overRevision?: number): Promise<Lesson | null> => {
+  const save = async (overRevision?: number, leaving = false): Promise<Lesson | null> => {
     const v = validate();
     setFieldErr(v); setError(null);
-    if (v) return null;
+    if (v) { errorRef.current?.scrollIntoView({ block: 'center' }); return null; }
     setSaving(true);
     try {
       const body = payload(form);
@@ -141,7 +160,7 @@ export function LessonEditor() {
       setLesson((prev) => ({ ...l, exercises: prev?.exercises ?? l.exercises, canEdit: true }));
       setSaved(JSON.stringify(body));
       toast('Lesson saved');
-      if (isNew) nav(`/lessons/${l.id}`, { replace: true });
+      if (isNew && !leaving) nav(`/lessons/${l.id}`, { replace: true });
       return l;
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) setConflict((e.details as { current: Lesson }).current);
@@ -173,7 +192,7 @@ export function LessonEditor() {
         </div>
       </div>
       {incoming && <div className="notice info"><p>This is an unsaved proposal{incoming.origin === 'mock' ? ' from simulated AI' : ` from ${incoming.model}`}. Change anything you like — nothing is stored until you save, and saving never publishes to students.</p></div>}
-      <ErrorNote msg={error ?? fieldErr} />
+      <div ref={errorRef}><ErrorNote msg={error ?? fieldErr} /></div>
 
       <div className={`editor ${material ? 'with-source' : ''} ${showEditor ? 'show-editor' : ''}`}>
         {material && (
@@ -280,6 +299,16 @@ export function LessonEditor() {
         <div className="row">
           <button className="btn primary" onClick={async () => { setAskPreview(false); const l = await save(); if (l) nav(`/lessons/${l.id}/preview`); }}>Save and preview</button>
           <button className="btn" onClick={() => setAskPreview(false)}>Keep editing</button>
+        </div>
+      </Dialog>
+
+      <Dialog open={!!leaveTo} onClose={() => setLeaveTo(null)} label="Unsaved changes">
+        <h2>Leave without saving?</h2>
+        <p>{isNew ? 'This lesson has not been saved yet. If you leave now, it will be lost.' : 'You have changes that are not saved yet. If you leave now, they will be lost.'}</p>
+        <div className="stack">
+          <button className="btn primary" onClick={async () => { const to = leaveTo!; setLeaveTo(null); const l = await save(undefined, true); if (l) nav(to); }}>Save and leave</button>
+          <button className="btn" onClick={() => setLeaveTo(null)}>Keep editing</button>
+          <button className="btn danger" onClick={() => { const to = leaveTo!; setLeaveTo(null); nav(to); }}>Leave without saving</button>
         </div>
       </Dialog>
 

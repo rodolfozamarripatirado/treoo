@@ -187,4 +187,15 @@ describe('student AI practice', () => {
     expect(off.json().error.code).toBe('ai_unavailable');
     await manual.close();
   });
+
+  it('counts the creation limit per student, so classmates on one connection do not block each other', async () => {
+    const shared = await buildApp({ env, db, ai: createManualAdapter() });
+    const ask = (headers: Record<string, string>) => shared.inject({ method: 'POST', url: '/api/portal/practice', payload: { topic: 'travel words' }, headers });
+    const sam = await login('sam@northbridge.demo', shared);
+    const lucia = await login('lucia@northbridge.demo', shared);
+    for (let i = 0; i < 6; i++) await ask(sam.headers);
+    expect((await ask(sam.headers)).statusCode).toBe(429);
+    expect((await ask(lucia.headers)).statusCode).not.toBe(429);
+    await shared.close();
+  });
 });

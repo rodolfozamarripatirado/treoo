@@ -44,8 +44,9 @@ export async function saveWithRetry<T>(path: string, method: 'POST' | 'PUT', bod
   throw lastErr instanceof ApiError ? lastErr : new ApiError(0, 'offline', 'Could not save — the server is not responding. Your edits are still here; try again.');
 }
 
+/** Dates are pinned to midday so the day never shifts; when a time is requested, the real timestamp is used. */
 export const fmtDate = (iso: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) =>
-  new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString('en-GB', opts);
+  new Date(opts.hour && iso.length > 10 ? iso : `${iso.slice(0, 10)}T12:00:00`).toLocaleDateString('en-GB', opts);
 export const fmtMinutes = (m: number) => (Number.isInteger(m) ? `${m}` : m.toFixed(1)) + ' min';
 export const today = () => new Date().toISOString().slice(0, 10);
 

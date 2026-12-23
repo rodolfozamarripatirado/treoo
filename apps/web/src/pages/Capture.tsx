@@ -33,6 +33,7 @@ export function Capture() {
   const [error, setError] = useState<string | null>(null);
   const material = useLoad(() => (materialId ? api<Material>(`/materials/${materialId}`) : Promise.resolve(null)), [materialId]);
   const [review, setReview] = useState('');
+  const [showText, setShowText] = useState(true);
   const [plan, setPlan] = useState({ level: '', topic: '', totalMinutes: '60', preferences: '' });
 
   useEffect(() => { if (material.data) setReview(material.data.extractedText ?? ''); }, [material.data]);
@@ -91,7 +92,9 @@ export function Capture() {
   return (
     <>
       <Link className="back" to="/prepare">Back to Prepare</Link>
-      <div className="page-head"><div><h1>{m ? m.title : 'Start from material'}</h1><p className="muted">{m ? 'Check the text, then let Treoo propose a lesson — or build it yourself.' : 'A photo of a worksheet or page, a PDF, Word or Markdown file, or text you paste.'}</p></div></div>
+      <div className="page-head"><div><h1>{m ? m.title : 'Start from material'}</h1><p className="muted">{m ? 'Check the text, then let Treoo propose a lesson — or build it yourself.' : 'A photo of a worksheet or page, a PDF, Word or Markdown file, or text you paste.'}</p></div>
+        {m && <span className="pane-toggle"><button className="btn quiet" onClick={() => setShowText(!showText)}>{showText ? 'Show original' : 'Back to text'}</button></span>}
+      </div>
       {ai.data && !aiReady && <div className="notice warn"><p>{ai.data.detail} You can still review the text and build the lesson manually.</p></div>}
       {ai.data?.mode === 'mock' && <div className="notice info"><p>This demo uses <strong>simulated AI</strong>: extraction and proposals are placeholders, not real model output.</p></div>}
       <ErrorNote msg={error} />
@@ -99,9 +102,9 @@ export function Capture() {
       {!m ? (
         <div className="sheet stack" style={{ maxWidth: 720 }}>
           <div className="tabs" role="tablist">
-            <button role="tab" aria-selected={mode === 'photo'} onClick={() => { setMode('photo'); setFile(null); }}>Photo</button>
-            <button role="tab" aria-selected={mode === 'file'} onClick={() => { setMode('file'); setFile(null); }}>PDF, Word or Markdown</button>
-            <button role="tab" aria-selected={mode === 'text'} onClick={() => setMode('text')}>Paste text</button>
+            <button role="tab" aria-selected={mode === 'photo'} onClick={() => { setMode('photo'); setFile(null); setError(null); }}>Photo</button>
+            <button role="tab" aria-selected={mode === 'file'} onClick={() => { setMode('file'); setFile(null); setError(null); }}>PDF, Word or Markdown</button>
+            <button role="tab" aria-selected={mode === 'text'} onClick={() => { setMode('text'); setError(null); }}>Paste text</button>
           </div>
           <div className="grid-2">
             <label className="field">Title<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Unit 4 — Present Perfect" /></label>
@@ -109,12 +112,12 @@ export function Capture() {
           </div>
           {mode === 'photo' && (
             <label className="field">Photo of the page <span className="hint">PNG, JPEG or WebP, up to 10 MB. On a phone you can take it now.</span>
-              <input type="file" accept="image/png,image/jpeg,image/webp" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+              <input type="file" accept="image/png,image/jpeg,image/webp" capture="environment" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(null); }} />
             </label>
           )}
           {mode === 'file' && (
             <label className="field">File <span className="hint">PDF, Word (.docx or .doc) or Markdown (.md, .txt), up to 10 MB. The text is read on the server and you can correct it before continuing. A scanned PDF without text needs a photo of each page instead.</span>
-              <input type="file" accept={FILE_ACCEPT} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+              <input type="file" accept={FILE_ACCEPT} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(null); }} />
             </label>
           )}
           {mode === 'text' && (
@@ -124,7 +127,7 @@ export function Capture() {
           <div className="row"><button className="btn primary" onClick={upload} disabled={!!busy}>{busy ?? 'Continue'}</button></div>
         </div>
       ) : (
-        <div className="editor with-source show-editor">
+        <div className={`editor with-source ${showText ? 'show-editor' : ''}`}>
           <section className="sheet source-pane" aria-label="Original">
             <h2>Original</h2>
             {m.hasOriginal ? (isImage ? <img src={`/api/materials/${m.id}/original`} alt={`Original of ${m.title}`} /> : (
