@@ -238,6 +238,55 @@ describe('student AI practice', () => {
     await broken.close();
   });
 
+  it('accepts another right word in older gaps, and still marks them without the AI', async () => {
+    const mock = createMockAdapter();
+    let up = true, asked = 0;
+    const second: AiAdapter = { ...mock, runTask: async (t) => {
+      if (t.name !== 'answer_check') return mock.runTask(t);
+      asked++;
+      if (!up) throw new AiUnavailableError('down');
+      return { origin: 'api', result: t.schema.parse({ checks: [{ id: 0, right: t.prompt.includes('"travelled"') ? [0] : [] }] }) };
+    } };
+    const live = await buildApp({ env, db, ai: second });
+    const lucia = await login('lucia@northbridge.demo');
+    const { id } = (await app.inject({ method: 'POST', url: '/api/portal/practice', payload: { topic: 'travel' }, headers: lucia.headers })).json();
+    const gaps = (await db.select().from(practiceItem).where(eq(practiceItem.sessionId, id))).filter((i) => i.stage === 'b1_gaps');
+    const ask = async (n: number, prompt: string, answer: string) => {
+      const item = gaps[n]!;
+      await db.update(practiceItem).set({ prompt, correctAnswer: [[/\{\{(.+)\}\}/.exec(prompt)![1]!]] }).where(eq(practiceItem.id, item.id));
+      return (await live.inject({ method: 'POST', url: `/api/portal/practice/${id}/items/${item.id}/answer`, payload: { answer: [answer] }, headers: lucia.headers })).json();
+    };
+    const old = 'She {{went}} to Paris last summer.';
+    expect(await ask(0, old, 'travelled')).toMatchObject({ score: 1 });
+    expect(await ask(1, old, 'goed')).toMatchObject({ score: 0 });
+    expect(asked).toBe(2);
+    // The base word is on screen, so nothing else is right and nobody is asked. Long and short forms are the same.
+    expect(await ask(2, `${old} (go)`, 'travelled')).toMatchObject({ score: 0 });
+    expect(await ask(3, "I {{didn't see}} you. (not see)", 'did not see')).toMatchObject({ score: 1 });
+    expect(asked).toBe(2);
+    up = false;
+    expect(await ask(4, old, 'travelled')).toMatchObject({ score: 0 });
+    await live.close();
+  });
+
+  it('writes full sets when some gaps come without their base word', async () => {
+    const mock = createMockAdapter();
+    let calls = 0;
+    const careless: AiAdapter = { ...mock, generatePractice: async (r) => {
+      const made = await mock.generatePractice(r);
+      if (r.type === 'gap_fill') { calls++; made.items.slice(0, 3).forEach((i, n) => { i.prompt = `She {{went}} to town ${n} last summer.`; }); }
+      return made;
+    } };
+    const live = await buildApp({ env, db, ai: careless });
+    const mei = await login('mei@northbridge.demo');
+    const { id } = (await live.inject({ method: 'POST', url: '/api/portal/practice', payload: { topic: 'travel' }, headers: mei.headers })).json();
+    const items = await db.select().from(practiceItem).where(eq(practiceItem.sessionId, id));
+    expect(items).toHaveLength(100);
+    expect(items.some((i) => i.prompt.startsWith('She {{went}} to town'))).toBe(false);
+    expect(calls).toBe(2);
+    await live.close();
+  });
+
   it('starts with five checked exercises and writes the rest meanwhile, also after a failure', async () => {
     const mock = createMockAdapter();
     let down = false, open!: () => void;

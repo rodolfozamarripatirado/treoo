@@ -144,7 +144,7 @@ export async function seed(db: Db, w: World = demoWorld()): Promise<boolean> {
       { academyId: IDS.academyA, ownerId: IDS.ana, lessonId: IDS.lesson, topic: 'Present Perfect', type: 'single_choice', prompt: 'Choose the correct sentence.', options: ['I have been to Scotland last year.', 'I have been to Scotland twice.', 'I am to Scotland twice.'], correctAnswer: 1, points: 1 },
       { academyId: IDS.academyA, ownerId: IDS.ana, lessonId: IDS.lesson, topic: 'Present Perfect', type: 'true_false', prompt: '"Have you ever eaten sushi?" is grammatically correct.', options: null, correctAnswer: true, points: 1 },
       { academyId: IDS.academyA, ownerId: IDS.ana, lessonId: IDS.lesson, topic: 'Present Perfect', type: 'short_answer', prompt: 'Write two sentences about something you have never done.', options: null, correctAnswer: null, points: 2 },
-      { academyId: IDS.academyA, ownerId: IDS.ana, lessonId: IDS.lesson, topic: 'Present Perfect', type: 'gap_fill', prompt: 'I {{have been}} to Scotland twice. {{Have|Has}} you ever eaten sushi? She has never {{seen}} the sea.', options: null, correctAnswer: [['have been'], ['Have', 'Has'], ['seen']], points: 3 },
+      { academyId: IDS.academyA, ownerId: IDS.ana, lessonId: IDS.lesson, topic: 'Present Perfect', type: 'gap_fill', prompt: 'I {{have been|\'ve been}} to Scotland twice. {{Have}} you ever eaten sushi? She has never {{seen}} the sea. (be, have, see)', options: null, correctAnswer: [['have been', '\'ve been'], ['Have'], ['seen']], points: 3 },
     ]).returning();
     await tx.insert(s.vocabItem).values([
       ['have been to', 'phrase', 'have visited a place and come back', 'I have been to Scotland twice.'],

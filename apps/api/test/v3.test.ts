@@ -38,7 +38,7 @@ describe('gap fill', () => {
     expect(gap.exercise.prompt).toContain('_____');
     expect(gap.exercise.gaps).toBe(3);
     expect((await app.inject({ method: 'POST', url: `/api/portal/assignments/${gap.id}/attempts`, payload: { answer: ['x'] }, ...sam })).statusCode).toBe(400);
-    const r = (await app.inject({ method: 'POST', url: `/api/portal/assignments/${gap.id}/attempts`, payload: { answer: ['Have  been', 'has', 'saw'] }, ...sam })).json();
+    const r = (await app.inject({ method: 'POST', url: `/api/portal/assignments/${gap.id}/attempts`, payload: { answer: ['\u2019ve  been', 'have', 'saw'] }, ...sam })).json();
     expect(r.autoScore).toBe(2);
     const review = (await app.inject({ url: '/api/portal/review', ...sam })).json();
     expect(review.some((x: { assignmentId: string; prompt: string }) => x.assignmentId === gap.id && !x.prompt.includes('{{'))).toBe(true);

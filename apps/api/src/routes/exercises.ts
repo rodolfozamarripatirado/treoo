@@ -13,7 +13,11 @@ export const GAP = /\{\{([^{}]{1,120})\}\}/g;
 export const gapAnswers = (prompt: string) => [...prompt.matchAll(GAP)].map((m) => m[1]!.split('|').map((x) => x.trim()).filter(Boolean));
 /** What students see: gaps without their answers. */
 export const maskPrompt = (prompt: string) => prompt.replace(GAP, '_____');
-const norm = (x: string) => x.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim();
+// "didn't" and "did not" are the same answer. 's and 'd stay, because they can mean two things.
+const norm = (x: string) => x.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\bwon't\b/g, 'will not').replace(/\bcan't\b|\bcannot\b/g, 'can not').replace(/n't\b/g, ' not')
+  .replace(/'ll\b/g, ' will').replace(/'ve\b/g, ' have').replace(/'re\b/g, ' are').replace(/'m\b/g, ' am').replace(/\s+/g, ' ').trim();
+/** Whether what the student wrote is one of the accepted answers of a gap. */
+export const gapRight = (accepted: string[], given: unknown) => typeof given === 'string' && accepted.some((a) => norm(a) === norm(given));
 
 export const ExerciseBody = z.object({
   type: z.enum(['single_choice', 'true_false', 'short_answer', 'gap_fill']),
@@ -55,7 +59,7 @@ export function autoScore(ex: { type: string; correctAnswer: unknown; points: nu
   if (ex.type === 'single_choice' || ex.type === 'true_false') return answer === ex.correctAnswer ? ex.points : 0;
   if (ex.type === 'gap_fill' && Array.isArray(ex.correctAnswer) && Array.isArray(answer)) {
     const key = ex.correctAnswer as string[][];
-    const right = key.filter((alts, i) => typeof answer[i] === 'string' && alts.some((a) => norm(a) === norm(answer[i] as string))).length;
+    const right = key.filter((alts, i) => gapRight(alts, answer[i])).length;
     return Math.round((ex.points * right / key.length) * 100) / 100;
   }
   return null;

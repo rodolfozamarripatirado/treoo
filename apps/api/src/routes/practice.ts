@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { keepCorrect } from '../ai/answer-check.js';
+import { alsoRight, hasClue, keepCorrect } from '../ai/answer-check.js';
 import { AiLimitError } from '../ai/errors.js';
 import { AiUnavailableError, PracticeSummarySchema, type PracticeItemDraft, type PracticeSummary } from '../ai/adapter.js';
 import { ctx, type Ctx } from '../auth/context.js';
@@ -12,7 +12,7 @@ import { HttpError, badRequest, notFound } from '../lib/errors.js';
 import { hiderFor, type Hider } from '../lib/privacy.js';
 import { academyTimeZone, localToday } from '../lib/schedule.js';
 import { parse } from '../lib/validate.js';
-import { gapAnswers, maskPrompt } from './exercises.js';
+import { gapAnswers, gapRight, maskPrompt } from './exercises.js';
 
 /** 100 exercises in five stages: B1 choices → B1 gaps → B2 gaps → C1 sentences → C2 full sentences. */
 export const PRACTICE_TOTAL = 100;
@@ -41,7 +41,6 @@ interface GeneratedRow {
   explanation: string | null;
 }
 
-const norm = (x: string) => x.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim();
 const clamp01 = (n: number) => Math.min(1, Math.max(0, Math.round(n * 100) / 100));
 
 /** Limits count per student, not per IP: a whole class usually shares the academy's connection. */
@@ -64,7 +63,8 @@ function toGenerated(raw: PracticeItemDraft, stage: Stage, position: number, top
   }
   if (stage.type === 'gap_fill') {
     const gaps = gapAnswers(prompt);
-    if (!gaps.length || gaps.some((g) => !g.length)) return null;
+    // Without the base word on screen several answers fit, and right ones would be marked wrong.
+    if (!gaps.length || gaps.some((g) => !g.length) || !hasClue(prompt)) return null;
     return { ...base, type: 'gap_fill', options: null, correctAnswer: gaps, modelAnswer: null };
   }
   return { ...base, type: 'short_answer', options: null, correctAnswer: null, modelAnswer: raw.modelAnswer?.trim().slice(0, 1200) || null };
@@ -144,8 +144,8 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
     for (let attempts = 0; got < o.want && attempts < 4; attempts++) {
       const res = await ai.generatePractice({
         topic: people.hide(o.topic), stage: stage.key, cefr: stage.cefr, type: stage.type,
-        // Two spare ones, because some will be repeated or have a wrong answer.
-        count: o.want - got + 2, difficulty: stage.difficulty, offset: o.have + got,
+        // A few spare ones, because some will be repeated, have a wrong answer or lack the base word.
+        count: o.want - got + (stage.type === 'gap_fill' ? 4 : 2), difficulty: stage.difficulty, offset: o.have + got,
       });
       const batch = res.items.flatMap((raw) => toGenerated(raw, stage, 0, o.topic) ?? []).filter((i) => !seen.has(keyOf(i)));
       const good = await keepCorrect(ai, batch, (i) => (
@@ -389,9 +389,18 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
       feedback = right ? 'Correct.' : 'Not correct. Read the explanation to see why.';
     } else if (item.type === 'gap_fill') {
       const given = answer as string[];
-      const right = gaps.filter((alts, i) => alts.some((alt) => norm(alt) === norm(given[i] ?? ''))).length;
+      const wrong = gaps.flatMap((alts, i) => (gapRight(alts, given[i]) ? [] : [i]));
+      let others = new Set<number>();
+      // Older exercises show no base word, so another word can be right too.
+      if (wrong.length && !hasClue(item.prompt)) {
+        try {
+          const people = await hiderFor(db, c);
+          others = await alsoRight(ai, people.hide(item.prompt), given.map((g) => people.hide(g)), wrong, people.hide(item.skill));
+        } catch (e) { if (!(e instanceof AiUnavailableError)) throw e; }
+      }
+      const right = gaps.length - wrong.length + others.size;
       score = clamp01(right / Math.max(1, gaps.length));
-      feedback = `You filled ${right} of ${gaps.length} gaps correctly.`;
+      feedback = `You filled ${right} of ${gaps.length} gaps correctly.${others.size ? ' Your own words fit too.' : ''}`;
     } else if (selfScore !== undefined) {
       score = selfScore;
       feedback = 'You checked this answer yourself.';
