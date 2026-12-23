@@ -8,8 +8,9 @@ import {
   teacherAttendance, teacherObservation, teacherPayRate, teacherProfile, teacherWorkEntry,
 } from '../db/schema.js';
 import { memberRole } from '../lib/access.js';
-import { accountEmail } from '../lib/accounts.js';
+import { accountEmail, isTrial, mustRestore } from '../lib/accounts.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
+import { finishHire, invite } from '../lib/invitations.js';
 import { academyTimeZone, localToday } from '../lib/schedule.js';
 import { feedbackSummary, observations } from '../lib/staff-reviews.js';
 import {
@@ -359,24 +360,23 @@ export const staffRoutes: FastifyPluginAsync = async (app) => {
     const c = ctx(req, 'admin');
     const { id } = parse(uuidParam, req.params);
     const b = parse(z.object({ hiredOn: RealDate, password: z.string().min(10, 'Use at least 10 characters.').max(200).optional() }), req.body);
-    const teacherId = await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
       const [p] = await tx.select().from(candidate).where(and(eq(candidate.id, id), eq(candidate.academyId, c.academyId))).for('update');
       if (!p) throw notFound('Candidate');
       if (p.stage === 'hired') throw conflict('This person was already hired.');
       const email = accountEmail(req.auth!.email, p.email);
       let [user] = await tx.select().from(appUser).where(sql`lower(${appUser.email}) = lower(${email})`);
+      if (user) await mustRestore(tx, user.id, c.academyId);
+      if (user && !isTrial(email)) return { invited: true as const, email: user.email, ...await invite(tx, { academyId: c.academyId, userId: user.id, role: 'teacher', invitedBy: c.userId, candidateId: id, hiredOn: b.hiredOn }) };
       if (!user) {
         if (!b.password) throw badRequest('Set a first password for this new account.');
         [user] = await tx.insert(appUser).values({ email, displayName: p.name, passwordHash: await hashPassword(b.password) }).returning();
       }
       const added = await tx.insert(membership).values({ academyId: c.academyId, userId: user!.id, role: 'teacher' }).onConflictDoNothing().returning();
       if (!added.length) throw conflict('Someone with this email already belongs to the academy.');
-      const known = { status: 'active' as const, hiredOn: b.hiredOn, endedOn: null, phone: p.phone, englishLevel: p.englishLevel, certifications: p.certifications, experienceYears: p.experienceYears };
-      await tx.insert(teacherProfile).values({ academyId: c.academyId, userId: user!.id, ...known })
-        .onConflictDoUpdate({ target: [teacherProfile.academyId, teacherProfile.userId], set: known });
-      await tx.update(candidate).set({ stage: 'hired', hiredUserId: user!.id, updatedAt: new Date() }).where(eq(candidate.id, id));
-      return user!.id;
+      await finishHire(tx, p, user!.id, b.hiredOn);
+      return { teacherId: user!.id };
     });
-    return reply.status(201).send({ teacherId });
+    return reply.status(201).send(result);
   });
 };

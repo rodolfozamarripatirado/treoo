@@ -48,7 +48,7 @@ export function Login() {
   );
 }
 
-function SignIn() {
+export function SignIn({ stay }: { stay?: boolean }) {
   const { refresh } = useSession();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -57,7 +57,7 @@ function SignIn() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true); setError(null);
-    try { await api('/auth/login', { body: { email, password } }); await refresh(); window.history.replaceState(null, '', '/'); }
+    try { await api('/auth/login', { body: { email, password } }); await refresh(); if (!stay) window.history.replaceState(null, '', '/'); }
     catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   };

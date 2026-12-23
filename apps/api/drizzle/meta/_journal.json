@@ -106,6 +106,13 @@
       "when": 1798055100000,
       "tag": "0016_class_quiz",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798055200000,
+      "tag": "0017_invitations",
+      "breakpoints": true
     }
   ]
 }
