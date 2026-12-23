@@ -4,6 +4,7 @@ import { api, fmtDate } from '../api';
 import { CatchUp } from '../components/CatchUp';
 import { CheckIn } from '../components/CheckIn';
 import { Treo } from '../components/Treo';
+import { WeekLine, type Rhythm } from '../components/Motivation';
 import { ErrorNote, Loading } from '../components/ui';
 import { useLoad, useSession } from '../session';
 import practise from '../art/student-practise.svg';
@@ -15,6 +16,7 @@ import { isSkipped, type PendingOpinion } from './StudentOpinion';
 interface Home {
   today: string; tasksToDo: number;
   daily: { status: 'new' | 'active' | 'done'; answered: number; total: number; mistakes: number; topic: string };
+  rhythm: Rhythm;
   class: null | {
     id: string; scheduledOn: string; startTime: string | null; endTime: string | null; topic: string | null; groupName: string; roomName: string | null; siteName: string | null;
     canCheckIn: boolean; usesLocation: boolean; attendance: string | null; checkIn: 'at_school' | 'unverified' | null;
@@ -49,6 +51,7 @@ export function StudentHome() {
         {arriving && c
           ? <CheckIn sessionId={c.id} usesLocation={c.usesLocation} name={first} detail={[c.startTime ? `Class at ${c.startTime}` : 'Class today', c.roomName].filter(Boolean).join(', ')} onDone={arrived} onLater={() => putOff(c.id)} onClosed={() => { putOff(c.id); reload(); }} />
           : data.daily.status === 'done' ? <AskToPractise name={first} /> : <DailyPractice name={first} d={data.daily} arrived={!!c?.checkIn && !c.attendance} />}
+        {!arriving && <WeekLine r={data.rhythm} />}
       </section>
       <div className="under">
         {/* Right after "I'm here", the student needs to see that it worked before anything else. */}

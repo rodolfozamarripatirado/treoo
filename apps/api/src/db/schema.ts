@@ -752,6 +752,37 @@ export const catchUpPlan = treoo.table('catch_up_plan', {
   updatedAt: updatedAt(),
 }, (t) => [primaryKey({ columns: [t.studentId, t.groupId] }), index('catch_up_plan_academy_idx').on(t.academyId, t.studentId)]);
 
+export interface QuizQuestion { skill: string; prompt: string; options: string[]; answer: number; explanation: string | null }
+
+/**
+ * A short review game the class plays together. The teacher moves it on; the questions are frozen when it starts,
+ * so later edits of the lesson never change it.
+ */
+export const classQuiz = treoo.table('class_quiz', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  sessionId: uuid('session_id').notNull().references(() => classSession.id, { onDelete: 'cascade' }),
+  questions: jsonb('questions').$type<QuizQuestion[]>().notNull(),
+  position: integer('position').notNull().default(0),
+  phase: text('phase').$type<'question' | 'answer' | 'done'>().notNull().default('question'),
+  origin: text('origin'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  check('class_quiz_phase', sql`${t.phase} in ('question', 'answer', 'done')`),
+  index('class_quiz_session_idx').on(t.academyId, t.sessionId, t.createdAt),
+  uniqueIndex('class_quiz_running_uq').on(t.sessionId).where(sql`${t.phase} <> 'done'`),
+]);
+
+/** One student's answer. Only that student and the teacher can see it. */
+export const classQuizAnswer = treoo.table('class_quiz_answer', {
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  quizId: uuid('quiz_id').notNull().references(() => classQuiz.id, { onDelete: 'cascade' }),
+  studentId: uuid('student_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  choice: integer('choice').notNull(),
+}, (t) => [primaryKey({ columns: [t.quizId, t.studentId, t.position] })]);
+
 /** An existing account joins another school only when its owner accepts, with the link the administrator hands over. */
 export const invitation = treoo.table('invitation', {
   id: uuid('id').primaryKey().defaultRandom(),

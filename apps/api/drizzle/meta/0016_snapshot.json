@@ -1,5 +1,5 @@
 {
-  "id": "ed122831-47d2-44b6-98ae-c0a7afc81760",
+  "id": "836cefab-1ae5-4e09-95f7-448d790788a9",
   "prevId": "fe2a7352-bb9c-4fd3-8c5f-afca754575af",
   "version": "7",
   "dialect": "postgresql",
@@ -242,13 +242,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "password_own": {
-          "name": "password_own",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -1478,6 +1471,251 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "treoo.class_quiz": {
+      "name": "class_quiz",
+      "schema": "treoo",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "academy_id": {
+          "name": "academy_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "questions": {
+          "name": "questions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "phase": {
+          "name": "phase",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'question'"
+        },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "class_quiz_session_idx": {
+          "name": "class_quiz_session_idx",
+          "columns": [
+            {
+              "expression": "academy_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "class_quiz_running_uq": {
+          "name": "class_quiz_running_uq",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"treoo\".\"class_quiz\".\"phase\" <> 'done'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "class_quiz_academy_id_academy_id_fk": {
+          "name": "class_quiz_academy_id_academy_id_fk",
+          "tableFrom": "class_quiz",
+          "tableTo": "academy",
+          "schemaTo": "treoo",
+          "columnsFrom": [
+            "academy_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "class_quiz_session_id_class_session_id_fk": {
+          "name": "class_quiz_session_id_class_session_id_fk",
+          "tableFrom": "class_quiz",
+          "tableTo": "class_session",
+          "schemaTo": "treoo",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "class_quiz_phase": {
+          "name": "class_quiz_phase",
+          "value": "\"treoo\".\"class_quiz\".\"phase\" in ('question', 'answer', 'done')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "treoo.class_quiz_answer": {
+      "name": "class_quiz_answer",
+      "schema": "treoo",
+      "columns": {
+        "academy_id": {
+          "name": "academy_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quiz_id": {
+          "name": "quiz_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "student_id": {
+          "name": "student_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "choice": {
+          "name": "choice",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "class_quiz_answer_academy_id_academy_id_fk": {
+          "name": "class_quiz_answer_academy_id_academy_id_fk",
+          "tableFrom": "class_quiz_answer",
+          "tableTo": "academy",
+          "schemaTo": "treoo",
+          "columnsFrom": [
+            "academy_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "class_quiz_answer_quiz_id_class_quiz_id_fk": {
+          "name": "class_quiz_answer_quiz_id_class_quiz_id_fk",
+          "tableFrom": "class_quiz_answer",
+          "tableTo": "class_quiz",
+          "schemaTo": "treoo",
+          "columnsFrom": [
+            "quiz_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "class_quiz_answer_student_id_app_user_id_fk": {
+          "name": "class_quiz_answer_student_id_app_user_id_fk",
+          "tableFrom": "class_quiz_answer",
+          "tableTo": "app_user",
+          "schemaTo": "treoo",
+          "columnsFrom": [
+            "student_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "class_quiz_answer_quiz_id_student_id_position_pk": {
+          "name": "class_quiz_answer_quiz_id_student_id_position_pk",
+          "columns": [
+            "quiz_id",
+            "student_id",
+            "position"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "treoo.class_session": {
       "name": "class_session",
       "schema": "treoo",
@@ -2610,184 +2848,6 @@
         }
       },
       "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "treoo.invitation": {
-      "name": "invitation",
-      "schema": "treoo",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "academy_id": {
-          "name": "academy_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "role": {
-          "name": "role",
-          "type": "role",
-          "typeSchema": "treoo",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "invited_by": {
-          "name": "invited_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "candidate_id": {
-          "name": "candidate_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hired_on": {
-          "name": "hired_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "invitation_person_uq": {
-          "name": "invitation_person_uq",
-          "columns": [
-            {
-              "expression": "academy_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "invitation_user_idx": {
-          "name": "invitation_user_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "invitation_academy_id_academy_id_fk": {
-          "name": "invitation_academy_id_academy_id_fk",
-          "tableFrom": "invitation",
-          "tableTo": "academy",
-          "schemaTo": "treoo",
-          "columnsFrom": [
-            "academy_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "invitation_user_id_app_user_id_fk": {
-          "name": "invitation_user_id_app_user_id_fk",
-          "tableFrom": "invitation",
-          "tableTo": "app_user",
-          "schemaTo": "treoo",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "invitation_invited_by_app_user_id_fk": {
-          "name": "invitation_invited_by_app_user_id_fk",
-          "tableFrom": "invitation",
-          "tableTo": "app_user",
-          "schemaTo": "treoo",
-          "columnsFrom": [
-            "invited_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "invitation_candidate_id_candidate_id_fk": {
-          "name": "invitation_candidate_id_candidate_id_fk",
-          "tableFrom": "invitation",
-          "tableTo": "candidate",
-          "schemaTo": "treoo",
-          "columnsFrom": [
-            "candidate_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "invitation_token_hash_unique": {
-          "name": "invitation_token_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
-        }
-      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

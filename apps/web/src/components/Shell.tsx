@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
+import { QuizCall } from '../pages/StudentQuiz';
 import { useMobile, useSession } from '../session';
 import { Dialog, Logo } from './ui';
 import { TrialBox } from './TrialBox';
@@ -71,6 +72,7 @@ export function Shell() {
         </div>
       </nav>
       <main className="page" id="main"><Outlet /></main>
+      {role === 'student' && <QuizCall />}
     </div>
   );
 }

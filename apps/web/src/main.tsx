@@ -13,6 +13,8 @@ import { Prepare } from './pages/Prepare';
 import { Capture } from './pages/Capture';
 import { LessonEditor } from './pages/LessonEditor';
 import { LessonPreview } from './pages/LessonPreview';
+import { ClassQuiz } from './pages/ClassQuiz';
+import { StudentQuiz } from './pages/StudentQuiz';
 import { Classes, ClassDetail } from './pages/Classes';
 import { Present } from './pages/Present';
 import { Groups, GroupDetail } from './pages/Groups';
@@ -65,6 +67,7 @@ function App() {
       <Route path="/login" element={<Navigate to="/" replace />} />
       <Route path="/classes/:id/present" element={<Present />} />
       <Route path="/classes/:id/teach" element={<Teach />} />
+      <Route path="/classes/:id/quiz" element={<ClassQuiz />} />
       <Route path="/lessons/:id/print" element={<LessonPrint />} />
       <Route element={<Shell />}>
         <Route path="/" element={<Home />} />
@@ -110,6 +113,7 @@ function App() {
         <Route path="/me/classes" element={<MyClasses />} />
         <Route path="/me/classes/:id" element={<MyClass />} />
         <Route path="/me/tasks" element={<MyTasks />} />
+        <Route path="/me/quiz/:id" element={<StudentQuiz />} />
         <Route path="/me/daily" element={<StudentDaily />} />
         <Route path="/me/practice" element={<Practice />} />
         <Route path="/me/practice/:id" element={<Practice />} />
