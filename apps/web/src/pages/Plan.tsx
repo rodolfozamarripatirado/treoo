@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api, fmtDate, saveWithRetry, today, type Group, type Lesson } from '../api';
-import { AskField, Treo } from '../components/Ask';
+import { AskField } from '../components/Ask';
+import { TreoSays } from '../components/Treo';
 import { AiPill, ErrorNote, Loading } from '../components/ui';
 import { CLASS_STEPS, isFiveSteps } from '../components/Steps';
 import { useLoad, useMyGroups, useSession } from '../session';
@@ -245,8 +246,8 @@ function PlanClass({ storeKey, topic, about, lessonId, level, heading, picker, l
       )}
 
       <div ref={said}><ErrorNote msg={err ?? lesson.error} />
-        {busy === 'ai' ? <div className="theirs" role="status"><Treo /><p>{draft ? 'Changing your class…' : 'Making your class…'}</p></div>
-          : tip && <div className="theirs" role="status"><Treo /><div><p>{tip.replace(/^Simulated AI: (.)/, (_, x: string) => x.toUpperCase())}</p>{prev && <button className="btn quiet" onClick={() => { if (prev.draft.saved) { setDraft(prev.draft); store.write(storeKey, null); } else change(prev.draft); setLength(prev.minutes); setPrev(null); setTip(null); }}>Undo</button>}</div></div>}
+        {busy === 'ai' ? <TreoSays mood="think" role="status">{draft ? 'Changing your class…' : 'Making your class…'}</TreoSays>
+          : tip && <TreoSays mood="tell" role="status"><p>{tip.replace(/^Simulated AI: (.)/, (_, x: string) => x.toUpperCase())}</p>{prev && <button className="btn quiet" onClick={() => { if (prev.draft.saved) { setDraft(prev.draft); store.write(storeKey, null); } else change(prev.draft); setLength(prev.minutes); setPrev(null); setTip(null); }}>Undo</button>}</TreoSays>}
       </div>
 
       {!draft ? busy !== 'ai' && (

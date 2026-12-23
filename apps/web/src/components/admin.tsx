@@ -28,11 +28,6 @@ export function Face({ id, name, big }: { id: string; name: string; big?: boolea
   return <span className={`face${big ? ' big' : ''}`} style={{ background: TINTS[n % TINTS.length] }} aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('')}</span>;
 }
 
-/** Treoo itself: the steps of the logo, with a face. */
-export const Pal = () => (
-  <svg className="pal" viewBox="0 0 260 190" aria-hidden="true"><ellipse cx="130" cy="178" rx="100" ry="9" fill="#1a37b4" /><path d="M34 176v-44a12 12 0 0112-12h34V84a12 12 0 0112-12h40V30a12 12 0 0112-12h70a12 12 0 0112 12v146z" fill="#ffe45c" /><path d="M196 18h18a12 12 0 0112 12v146h-30z" fill="#edc72e" /><g fill="#1b2340"><ellipse cx="152" cy="62" rx="7" ry="10" /><ellipse cx="184" cy="62" rx="7" ry="10" /></g><path d="M154 86c6 11 22 11 28 0" fill="none" stroke="#1b2340" strokeWidth="6" strokeLinecap="round" /></svg>
-);
-
 /** A number, what it is, and one line that says where it comes from. */
 export function Stat({ label, value, note, to }: { label: string; value: ReactNode; note: string; to?: string }) {
   const body = <><span className="stat-label">{label}</span><strong>{value}</strong><span className="stat-note">{note}</span></>;

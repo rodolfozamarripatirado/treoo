@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, today } from '../api';
 import { Roll, rollRecords, startRoll, type Att } from '../components/Roll';
-import { Treo } from '../components/Ask';
+import { TreoSays } from '../components/Treo';
 import { SendPractice } from '../components/SendPractice';
 import { GoalCheck, cameIn, type ClassGoal } from '../components/GoalCheck';
 import { AiPill, ErrorNote, Loading } from '../components/ui';
@@ -66,7 +66,7 @@ function CloseForm({ s, goal }: { s: ClassInfo; goal: ClassGoal }) {
 
   if (stage === 'done') return (
     <div className="phone">
-      <div className="theirs"><Treo /><p>Done. {s.group.name} is closed.</p></div>
+      <TreoSays mood="cheer">{`Done. ${s.group.name} is closed.`}</TreoSays>
       <ErrorNote msg={err} />
       <div className="stack">
         <Link className="btn primary wide" to={`/plan?group=${s.group.id}${nextClass ? `&class=${nextClass.id}` : ''}`}>Plan the next class</Link>
@@ -85,7 +85,8 @@ function CloseForm({ s, goal }: { s: ClassInfo; goal: ClassGoal }) {
         <textarea rows={5} maxLength={4000} aria-label="How the class went" value={text} onChange={(e) => setText(e.target.value)} placeholder="Mei was absent. We didn’t finish the interviews. Homework: page 12." />
         <ErrorNote msg={err} />
         <button className="btn primary wide" disabled={busy || !text.trim()}>{busy ? 'Writing it up…' : 'Write it up for me'}</button>
-        <button type="button" className="btn quiet wide" disabled={busy} onClick={() => { setErr(null); setStage('check'); }}>Fill it in myself</button>
+        {busy ? <TreoSays mood="think" role="status">I’m putting your notes in order…</TreoSays>
+          : <button type="button" className="btn quiet wide" onClick={() => { setErr(null); setStage('check'); }}>Fill it in myself</button>}
       </form>
     </div>
   );

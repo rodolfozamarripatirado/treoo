@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { AiPill, ErrorNote } from '../components/ui';
-import pal from '../art/treo.svg';
+import { Treo } from '../components/Treo';
 
 interface Question {
   id: string; type: 'single_choice' | 'gap_fill'; skill: string; again: boolean; prompt: string; options?: string[]; gaps?: number;
@@ -29,8 +29,8 @@ export function StudentDaily() {
   }, []);
   useEffect(() => { void open(); }, [open]);
 
-  if (err && !set) return <div className="one"><h1>Your practice isn’t ready</h1><ErrorNote msg={err} /><button className="btn primary wide" onClick={() => void open()}>Try again</button><Link className="btn quiet wide" to="/me">Go home</Link></div>;
-  if (!set) return <div className="one ready" role="status"><img src={pal} alt="" /><h1>Getting your 5 minutes ready…</h1></div>;
+  if (err && !set) return <div className="one ready"><Treo mood="oops" /><h1>Your practice isn’t ready</h1><ErrorNote msg={err} /><button className="btn primary wide" onClick={() => void open()}>Try again</button><Link className="btn quiet wide" to="/me">Go home</Link></div>;
+  if (!set) return <div className="one ready" role="status"><Treo mood="think" /><h1>Getting your 5 minutes ready…</h1></div>;
   if (done && set.daily) return <Result r={set.daily} topic={set.topic} />;
   const at = set.items.findIndex((i) => i.id === shown);
   const q = set.items[at];
@@ -64,7 +64,7 @@ function Ask({ q, set, topic, last, onAnswered, onNext }: { q: Question; set: Se
   const parts = q.prompt.split('_____');
   return (
     <form className="one quiz" onSubmit={(e) => { e.preventDefault(); if (!q.answered && ready && !busy) void send(); }}>
-      <div className="why"><span>{q.again ? 'Let’s fix this one' : topic}</span><AiPill origin={set.origin === 'mock' ? 'mock' : null} /></div>
+      <div className="why"><span>{q.again ? 'Let’s fix this one' : topic}</span><AiPill origin={set.origin === 'mock' ? 'mock' : null} /><Treo mood={busy ? 'think' : err ? 'oops' : !q.answered ? 'rest' : right ? 'cheer' : 'encourage'} /></div>
       {q.type === 'gap_fill' ? (
         <p className="gaps">{parts.map((part, i) => (
           <span key={i}>{part}{i < parts.length - 1 && (q.answered
@@ -99,7 +99,7 @@ function Ask({ q, set, topic, last, onAnswered, onNext }: { q: Question; set: Se
 function Result({ r, topic }: { r: NonNullable<Set['daily']>; topic: string }) {
   return (
     <div className="one ready">
-      <img src={pal} alt="" />
+      <Treo mood="cheer" />
       <h1>{r.right === r.total ? 'Perfect! All of them right.' : 'Done for today!'}</h1>
       <p className="tally"><b>{r.right} of {r.total}</b> right</p>
       {r.fixed > 0

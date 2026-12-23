@@ -1,0 +1,73 @@
+/* Treo. Each mood is a still pose first, so it reads the same when the phone asks for less motion.
+   Movements play once and stop; only thinking repeats, because the person is waiting. */
+.treo { display: block; flex: none; overflow: visible; }
+.treo .t-line { fill: none; stroke: #1b2340; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
+.treo .t-open { fill: #1b2340; }
+.treo .t-eyes { fill: #1b2340; }
+.treo .t-arm { fill: none; stroke: #f2c62b; stroke-width: 7.5; stroke-linecap: round; }
+.treo .t-feet { fill: none; stroke: #1b2340; stroke-width: 5; stroke-linecap: round; }
+.treo .t-shoe { stroke-width: 7; }
+.treo .t-leaves { fill: #fff; stroke: #c3cbe8; stroke-width: 1.6; }
+.treo .t-spark { fill: none; stroke: #ffb21c; stroke-width: 4.5; stroke-linecap: round; }
+
+.treo .t-body { transform-origin: 56px 118px; }
+.treo .t-beret { transform-origin: 56px 38px; }
+.treo .t-left { transform-origin: 22px 78px; }
+.treo .t-right { transform-origin: 95px 78px; }
+.treo .t-leaves path { transform-origin: 28px 104px; }
+.treo .t-eyes { transform-origin: 57px 68px; }
+
+/* Poses */
+.treo.is-listen .t-body { transform: rotate(5deg); }
+.treo.is-listen .t-eyes { transform: translate(2px, 3px); }
+.treo.is-think .t-eyes { transform: translate(3px, -4px); }
+.treo.is-think .t-right { transform: rotate(78deg); }
+.treo.is-think .t-beret { transform: rotate(-5deg); }
+.treo.is-think .t-leaves path:first-child { transform: rotate(9deg); }
+.treo.is-cheer .t-beret { transform: translateY(-5px) rotate(6deg); }
+.treo.is-encourage .t-body { transform: rotate(-4deg); }
+.treo.is-oops .t-beret { transform: translate(5px, 4px) rotate(13deg); }
+.treo.is-oops .t-eyes { transform: translateY(2px); }
+
+/* Movements */
+.treo.is-hello .t-right { animation: t-wave 1.5s ease-in-out; }
+.treo.is-hello .t-eyes, .treo.is-tell .t-eyes { animation: t-blink .28s ease-in-out 1.1s; }
+.treo.is-listen .t-body { animation: t-lean .3s ease-out; }
+.treo.is-think .t-leaves path { animation: t-leaf 1.5s ease-in-out infinite; }
+.treo.is-think .t-leaves path:last-child { animation-delay: .28s; }
+.treo.is-think .t-right { animation: t-tap 1.5s ease-in-out infinite; }
+.treo.is-think .t-eyes { animation: t-look 3s ease-in-out infinite; }
+.treo.is-tell .t-body { animation: t-nod .5s ease-out; }
+.treo.is-tell .t-right { animation: t-offer .5s ease-out; }
+.treo.is-cheer .t-body { animation: t-jump .55s ease-out 2; }
+.treo.is-cheer .t-beret { animation: t-toss 1.1s ease-out; }
+.treo.is-cheer .t-spark { animation: t-spark 1.1s ease-out; }
+.treo.is-encourage .t-right { animation: t-pump .45s ease-in-out 2; }
+.treo.is-encourage .t-body { animation: t-nod .45s ease-in-out 2; }
+.treo.is-oops .t-body { animation: t-shake .5s ease-in-out; }
+.treo.is-oops .t-beret { animation: t-slip .6s ease-in; }
+
+@keyframes t-wave { 0% { transform: rotate(70deg); } 20%, 60%, 100% { transform: rotate(0); } 40%, 80% { transform: rotate(24deg); } }
+@keyframes t-blink { 50% { transform: scaleY(.1); } }
+@keyframes t-lean { from { transform: rotate(0); } }
+@keyframes t-leaf { 0%, 100% { transform: rotate(0); } 45% { transform: rotate(17deg); } }
+@keyframes t-tap { 0%, 100% { transform: rotate(78deg); } 50% { transform: rotate(86deg); } }
+@keyframes t-look { 0%, 45%, 100% { transform: translate(3px, -4px); } 55%, 90% { transform: translate(-3px, -4px); } }
+@keyframes t-nod { 45% { transform: rotate(3deg) scaleY(.95); } }
+@keyframes t-offer { from { transform: rotate(60deg); } }
+@keyframes t-jump { 0%, 100% { transform: scaleY(.94); } 45% { transform: translateY(-9px); } }
+@keyframes t-toss { 0%, 100% { transform: translateY(-5px) rotate(6deg); } 40% { transform: translateY(-20px) rotate(-14deg); } }
+@keyframes t-spark { 0% { opacity: 0; } 30% { opacity: 1; } }
+@keyframes t-pump { 50% { transform: translateY(8px); } }
+@keyframes t-shake { 20%, 60% { transform: rotate(-4deg); } 40%, 80% { transform: rotate(4deg); } }
+@keyframes t-slip { from { transform: none; } }
+
+/* Places */
+.home-hi .treo { width: 74px; }
+.theirs .treo { width: 58px; }
+.treo-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.treo-line .treo { width: 46px; margin: -8px 4px -4px 0; }
+.empty > .treo { width: 74px; margin: 0 auto 14px; }
+.treo-wait { display: flex; align-items: center; gap: 12px; }
+.treo-wait .treo { width: 46px; }
+.treo-wait p { margin: 0; }

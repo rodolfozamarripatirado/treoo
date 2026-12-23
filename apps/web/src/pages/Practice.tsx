@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError, api, fmtDate } from '../api';
 import { AiPill, ErrorNote, Loading } from '../components/ui';
+import { Treo, type Mood } from '../components/Treo';
 import { useLoad } from '../session';
 
 interface Summary { strengths: string[]; weaknesses: string[]; advice: string }
@@ -79,7 +80,8 @@ function PracticeHome() {
             {!topic && <div className="chips">{IDEAS.map((i) => <button key={i} className="btn" onClick={() => setTopic(i)}>{i}</button>)}</div>}
             <ErrorNote msg={err} />
             <button className="btn primary wide" disabled={busy || topic.trim().length < 3} onClick={() => void start()}>{busy ? 'Writing your exercises…' : 'Start practising'}</button>
-            <p className="muted small" style={{ margin: 0 }}>100 exercises, from easy to hard. Stop and come back whenever you want.</p>
+            {busy ? <div className="treo-wait" role="status"><Treo mood="think" /><p>I’m choosing exercises for you.</p></div>
+              : <p className="muted small" style={{ margin: 0 }}>100 exercises, from easy to hard. Stop and come back whenever you want.</p>}
           </section>
           {due > 0 && <Link className="next" to="/me/vocab"><span><b>Review {due} {due === 1 ? 'word' : 'words'}</b><span>From your classes</span></span><i className="go-s">Review</i></Link>}
           {active.length > 0 && <><h2>Keep going</h2><ul className="list">{active.map(row)}</ul></>}
@@ -151,6 +153,8 @@ function PracticeSession({ id }: { id: string }) {
   const [err, setErr] = useState<string | null>(null);
   /** The example to compare with when the AI cannot check a written answer. */
   const [compare, setCompare] = useState<Compare | null>(null);
+  /** The exercise just checked. Treo reacts to that one only, not to older answers being read again. */
+  const [justChecked, setJustChecked] = useState<string | null>(null);
   useEffect(() => { setAnswer(null); setErr(null); setCompare(null); }, [currentId]);
   // The rest of a set is written while the student works, so look for new exercises until it is complete.
   const missing = !!data && data.status === 'active' && data.items.length < data.total;
@@ -188,7 +192,7 @@ function PracticeSession({ id }: { id: string }) {
     try {
       setCurrentId(current.id);
       await api(`/portal/practice/${id}/items/${current.id}/answer`, { body: { answer, selfScore } });
-      setCompare(null);
+      setCompare(null); setJustChecked(current.id);
       reload();
     } catch (e) {
       if (e instanceof ApiError && e.code === 'ai_unavailable' && e.details) setCompare({ ...(e.details as Compare), message: e.message });
@@ -198,6 +202,7 @@ function PracticeSession({ id }: { id: string }) {
   const displayAnswer = (i: ItemView) => i.type === 'single_choice' ? i.options?.[i.answer as number]
     : i.type === 'gap_fill' ? (i.answer as string[]).join(', ')
     : String(i.answer ?? '');
+  const mood: Mood = busy ? 'think' : err || compare ? 'oops' : current?.answered && current.id === justChecked ? ((current.score ?? 0) >= 1 ? 'cheer' : 'encourage') : 'rest';
   const ready = answer !== null && answer !== '' && (!Array.isArray(answer) || answer.every((x) => x.trim() !== ''));
 
   return (
@@ -214,7 +219,7 @@ function PracticeSession({ id }: { id: string }) {
 
       {current ? (
         <section className="sheet stack">
-          <div className="muted small">{STAGE_LABEL[current.stage] ?? current.stage}, {current.position + 1} of {data.total}</div>
+          <div className="treo-line"><span className="muted small">{STAGE_LABEL[current.stage] ?? current.stage}, {current.position + 1} of {data.total}</span><Treo mood={mood} /></div>
 
           {current.answered ? (
             <>
@@ -282,11 +287,13 @@ function PracticeSession({ id }: { id: string }) {
         </section>
       ) : missing ? (
         <div className="empty" role="status">
+          <Treo mood={writing ? 'think' : 'oops'} />
           <p>{writing ? 'Well done, you’re fast! Your next exercises are almost ready.' : 'We couldn’t write the next exercises yet.'}</p>
           {!writing && <button className="btn primary" onClick={() => void more()}>Try again</button>}
         </div>
       ) : (
         <>
+          <div className="theirs"><Treo mood="cheer" /><p>You finished all {data.total}!</p></div>
           {data.summary ? (
             <>
               <div className="grid-2" style={{ alignItems: 'start' }}>

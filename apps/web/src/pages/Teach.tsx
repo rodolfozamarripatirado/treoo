@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type Lesson } from '../api';
-import { Treo } from '../components/Ask';
+import { TreoSays } from '../components/Treo';
 import { Roll, countHere, rollRecords, startRoll, type Att, type RollStudent } from '../components/Roll';
 import { ErrorNote, Loading } from '../components/ui';
 import { useLoad } from '../session';
@@ -81,7 +81,7 @@ export function Teach() {
       <h1>{act.title || 'Activity'}</h1>
       {act.instructions && <p className="teach-do">{act.instructions}</p>}
       {check && <p className="teach-check"><strong>They got it if</strong> {check}</p>}
-      {picked.length > 0 && <div className="theirs" role="status"><Treo /><p>{picked[picked.length - 1]}, your turn!</p></div>}
+      {picked.length > 0 && <TreoSays key={picked.length} mood="tell" role="status">{`${picked[picked.length - 1]}, your turn!`}</TreoSays>}
       <footer>
         <div className="teach-bar">
           {left != null && <span className={left < 0 ? 'over' : ''}><b>{Math.abs(left)}</b> min {left < 0 ? 'over' : 'left'}</span>}

@@ -345,7 +345,6 @@ label.field.inline input { width: 90px; text-align: center; }
 .home-top { background: var(--route); color: #fff; margin: -18px -16px 0; padding: 4px 16px 20px; border-radius: 0 0 28px 28px; }
 .home-hi { display: flex; align-items: flex-end; gap: 12px; }
 .home-hi h1 { font-size: 1.65rem; margin: 0 0 8px; }
-.home-hi .treo { width: 96px; flex: none; }
 .ask { display: flex; gap: 8px; background: #fff; border-radius: 22px; padding: 5px 5px 5px 14px; margin-top: 8px; border: 1px solid #b9c3ee; }
 .ask:focus-within { outline: 3px solid var(--mark); outline-offset: 2px; }
 .ask input, .ask input:focus { border: 0; box-shadow: none; background: none; padding: 0; min-height: 48px; font-size: 1.05rem; }
@@ -363,7 +362,6 @@ label.field.inline input { width: 90px; text-align: center; }
 .talk { padding-top: 16px; display: grid; gap: 16px; }
 .mine { justify-self: end; margin: 0; max-width: 85%; background: var(--route-wash); border-radius: 22px 22px 6px 22px; padding: 12px 16px; font-size: 1.1rem; overflow-wrap: anywhere; }
 .theirs { display: flex; gap: 12px; align-items: flex-start; margin: 8px 0 16px; }
-.theirs .treo { width: 66px; flex: none; }
 .theirs p { margin: 6px 0 0; font-size: 1.2rem; line-height: 1.35; font-weight: 700; overflow-wrap: anywhere; }
 .theirs .btn { padding: 0; }
 .home-link { color: #fff; text-decoration: none; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }

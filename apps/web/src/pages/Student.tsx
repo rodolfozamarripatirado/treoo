@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api, fmtDate, type Exercise } from '../api';
 import { ErrorNote, Loading, StatusPill } from '../components/ui';
 import { useLoad } from '../session';
-import pal from '../art/treo.svg';
+import { Treo } from '../components/Treo';
 import { ClassWorksheets, GoalsAndAssessments, Library, ReviewMistakes } from './StudentV3';
 
 interface DiaryRow { id: string; scheduledOn: string; topic: string; groupName: string; lessonTitle: string | null; objective: string | null; level: string | null; sharedNotes: string | null; hasBoard: boolean; myAttendance: string | null }
@@ -185,7 +185,7 @@ function Climb({ heading, group, list, steps }: { heading: string; group: string
       <p>{group}</p>
       <svg viewBox="0 0 320 168" role="img" aria-label={heading}>
         {steps.map((s, i) => <rect key={s.id} className={i < done ? 'on' : ''} x={i * w + 1} y={top(i)} width={w - 2} height={168 - top(i) + 8} rx={Math.min(6, w / 4)} />)}
-        <image href={pal} x={Math.min(320 - 52, Math.max(-4, at * w + w / 2 - 26))} y={top(at) - 35} width="52" height="38" />
+        <Treo mood={done === n ? 'cheer' : 'rest'} x={Math.min(320 - 40, Math.max(0, at * w + w / 2 - 19))} y={top(at) - 40} width="38" height="41" />
       </svg>
       <details><summary>{list}</summary>
         <ul>{steps.map((s) => <li key={s.id} className={s.state}><strong>{s.title}{s.state !== 'not_started' && <span className="sr-only">{s.state === 'reached' ? ' (done)' : ' (practising)'}</span>}</strong>{s.text && <span>{s.text}</span>}{s.note && <span className="note">{s.note}</span>}</li>)}</ul>

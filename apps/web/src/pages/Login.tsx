@@ -3,9 +3,9 @@ import { useParams } from 'react-router-dom';
 import practiseArt from '../art/student-practise.svg';
 import teachArt from '../art/teach.svg';
 import { api, type Role } from '../api';
-import { Treo } from '../components/Ask';
 import { tryBody, type TryStatus } from '../components/TrialBox';
 import { ErrorNote, Logo } from '../components/ui';
+import { Treo } from '../components/Treo';
 import { useLoad, useSession } from '../session';
 
 const DEMO = import.meta.env.VITE_DEMO !== 'false';
@@ -32,7 +32,7 @@ export function Login() {
   return (
     <main className="welcome">
       <div className="welcome-brand"><Logo size={30} /><strong>Treoo</strong></div>
-      <div className="home-hi"><Treo /><h1>{open ? 'Hi, I’m Treo. Who are you?' : 'Hi, I’m Treo. Welcome back.'}</h1></div>
+      <div className="home-hi"><Treo mood="hello" /><h1>{open ? 'Hi, I’m Treo. Who are you?' : 'Hi, I’m Treo. Welcome back.'}</h1></div>
       {open && <>
         <label className="field">Your first name, if you like<input value={name} maxLength={40} autoComplete="given-name" onChange={(e) => setName(e.target.value)} /></label>
         <div className="big-tiles">
@@ -91,7 +91,7 @@ export function Join() {
   return (
     <main className="welcome">
       <div className="welcome-brand"><Logo size={30} /><strong>Treoo</strong></div>
-      <div className="home-hi"><Treo /><h1>Your teacher is waiting for you.</h1></div>
+      <div className="home-hi"><Treo mood="hello" /><h1>Your teacher is waiting for you.</h1></div>
       <form className="stack" onSubmit={join}>
         <label className="field">Your first name<input value={name} maxLength={40} autoComplete="given-name" onChange={(e) => setName(e.target.value)} /></label>
         <ErrorNote msg={err} />

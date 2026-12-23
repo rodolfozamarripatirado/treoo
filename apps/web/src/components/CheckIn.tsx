@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
+import { Treo } from './Treo';
 
 type Saved = 'at_school' | 'unverified';
 type Answer = { result: Saved | 'away' | 'unsure' };
@@ -58,6 +59,7 @@ export function CheckIn({ sessionId, usesLocation, name, detail, onDone }: { ses
   const [title, text] = step === 'ask' || step === 'looking' ? [`Hi ${name}, are you at school?`, detail] : SAY[step];
   return (
     <div className="arrive" aria-live="polite">
+      <Treo mood={step === 'ask' ? 'hello' : step === 'looking' ? 'think' : 'oops'} />
       <h1>{title}</h1>
       <p>{text}</p>
       {step === 'blocked'

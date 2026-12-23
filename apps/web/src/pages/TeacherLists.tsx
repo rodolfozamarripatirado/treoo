@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, fmtDate } from '../api';
-import { Treo } from '../components/Ask';
+import { Treo, TreoSays } from '../components/Treo';
 import { AiPill, ErrorNote, Loading } from '../components/ui';
 import { useLoad, useMyGroups } from '../session';
 import type { Dash } from './Today';
@@ -21,7 +21,7 @@ export function MarkList() {
   if (now) return <MarkOne key={now.id} item={now} count={left.length} onSaved={() => { setMarked([...marked, now.id]); window.scrollTo(0, 0); }} onSkip={() => setSkipped([...skipped, now.id])} />;
   return (
     <div className="phone">
-      <div className="theirs"><Treo /><p>{left.length ? `${left.length} left for later.` : marked.length ? 'All marked. Nice work!' : 'Nothing to mark.'}</p></div>
+      <TreoSays mood={!left.length && marked.length ? 'cheer' : 'rest'}>{left.length ? `${left.length} left for later.` : marked.length ? 'All marked. Nice work!' : 'Nothing to mark.'}</TreoSays>
       {left.length > 0 && <button className="btn primary wide" onClick={() => setSkipped([])}>Go back to them</button>}
       {!!dash.data?.toPublish.length && (
         <section>
@@ -53,7 +53,7 @@ function MarkOne({ item, count, onSaved, onSkip }: { item: Waiting; count: numbe
   };
   return (
     <div className="phone">
-      <p className="muted" style={{ margin: 0 }}>{count === 1 ? 'Last one' : `${count} to mark`}</p>
+      <div className="treo-line"><p className="muted" style={{ margin: 0 }}>{count === 1 ? 'Last one' : `${count} to mark`}</p><Treo mood={waiting ? 'think' : tip.error ? 'oops' : 'tell'} /></div>
       <h1>{item.studentName}</h1>
       <p>{item.prompt}</p>
       <blockquote className="answer">{typeof item.answer === 'string' ? item.answer : JSON.stringify(item.answer)}</blockquote>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, ApiError } from '../api';
 import { useLoad } from '../session';
+import { Treo } from './Treo';
 import { AiPill, ErrorNote } from './ui';
 
 type Item = { type: 'single_choice'; prompt: string; options: string[]; answer: number } | { type: 'gap_fill' | 'short_answer'; prompt: string };
@@ -28,7 +29,7 @@ export function SendPractice({ sessionId }: { sessionId: string }) {
 
   if (!data) return null;
   if (sent || data.sent > 0) return <p className="muted">Practice sent. Your students have it in Tasks.</p>;
-  if (!items) return <><button className="btn wide" disabled={busy} onClick={suggest}>{busy ? 'Writing five questions…' : 'Send a short practice'}</button><ErrorNote msg={err} /></>;
+  if (!items) return <><button className="btn wide" disabled={busy} onClick={suggest}>{busy ? 'Writing five questions…' : 'Send a short practice'}</button>{busy && <div className="treo-wait"><Treo mood="think" /><p className="muted">You’ll check them before they go out.</p></div>}<ErrorNote msg={err} /></>;
   return (
     <section className="send-practice" aria-label="Practice to send">
       <div className="row"><h2>Check before you send</h2><AiPill origin={origin} /></div>

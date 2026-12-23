@@ -5,8 +5,9 @@ import markArt from '../art/mark.svg';
 import prepareArt from '../art/prepare.svg';
 import studentsArt from '../art/students.svg';
 import teachArt from '../art/teach.svg';
-import { AskField, Treo } from '../components/Ask';
-import { AiPill, ErrorNote } from '../components/ui';
+import { AskField } from '../components/Ask';
+import { Treo, TreoSays } from '../components/Treo';
+import { AiPill } from '../components/ui';
 import { useSession } from '../session';
 import type { Dash } from './Today';
 
@@ -57,6 +58,7 @@ export function TeacherHome({ data }: { data: Dash }) {
   const [said, setSaid] = useState<string | null>(null);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
   const ask = async (text: string) => {
     setSaid(text); setAnswer(null); setErr(null);
     try { setAnswer(await api<Answer>('/assistant/ask', { body: { text } })); } catch (e) { setErr((e as Error).message); }
@@ -68,14 +70,13 @@ export function TeacherHome({ data }: { data: Dash }) {
   return (
     <div className="home">
       <section className="home-top">
-        <div className="home-hi"><Treo /><h1>Hi {me?.user.displayName.split(' ')[0]}, what do you need?</h1></div>
-        <AskField label="Tell Treoo what you need" placeholder="Plan a speaking class" busy={!!said && !answer && !err} onAsk={ask} />
+        <div className="home-hi"><Treo mood={said ? 'rest' : listening ? 'listen' : 'hello'} /><h1>Hi {me?.user.displayName.split(' ')[0]}, what do you need?</h1></div>
+        <AskField label="Tell Treoo what you need" placeholder="Plan a speaking class" busy={!!said && !answer && !err} onAsk={ask} onListen={setListening} />
       </section>
       {said ? (
         <section className="talk" aria-live="polite">
           <p className="mine">{said}</p>
-          <ErrorNote msg={err} />
-          {!err && <div className="theirs"><Treo /><p>{answer ? answer.reply : 'One moment…'}</p></div>}
+          {err ? <TreoSays mood="oops" role="alert">{err}</TreoSays> : <TreoSays mood={answer ? 'tell' : 'think'}>{answer ? answer.reply : 'One moment…'}</TreoSays>}
           {answer?.origin === 'mock' && <AiPill origin="mock" />}
           <div className="stack">
             {answer?.to && <Link className="btn primary wide" to={answer.to} state={{ ask: said }}>{answer.action}</Link>}

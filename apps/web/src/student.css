@@ -26,11 +26,11 @@
 .shell-student .stack > .btn { justify-self: stretch; }
 
 /* ---------- Home ---------- */
-.shell-student .hello { background: var(--blue); color: #fff; border-radius: 30px; padding: 20px; display: grid; grid-template-columns: 92px 1fr; gap: 0 14px; align-items: end; }
-.shell-student .hello > img { width: 100px; margin-left: -8px; }
+.shell-student .hello { background: var(--blue); color: #fff; border-radius: 30px; padding: 20px; display: grid; grid-template-columns: 74px 1fr; gap: 0 14px; align-items: end; }
+.shell-student .hello .treo { width: 74px; }
 .shell-student .hello h1 { margin: 0; font-size: 1.7rem; align-self: center; }
 .shell-student .hello .arrive { display: contents; }
-.shell-student .hello .arrive > :not(h1) { grid-column: 1 / -1; }
+.shell-student .hello .arrive > :not(h1, .treo) { grid-column: 1 / -1; }
 .shell-student .hello p { margin: 12px 0 0; font-size: 1.1rem; }
 .shell-student .hello p.fine { font-size: .9rem; color: #d6defd; text-align: center; margin-top: 10px; }
 .shell-student .hello button { font: 700 1.2rem var(--display); cursor: pointer; }
@@ -133,10 +133,12 @@
 .shell-student .dots .now { background: var(--blue); } .shell-student .dots .yes { background: #3fb67c; } .shell-student .dots .no { background: #ffb3a1; }
 .shell-student .quiz h1 { font-size: 1.5rem; line-height: 1.2; }
 .shell-student .why { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--blue); font-weight: 700; }
+.shell-student .why > span:first-child { flex: 1; }
+.shell-student .why .treo { width: 44px; margin: -6px 0 -6px; }
 .shell-student .gaps { font: 700 1.4rem/2.1 var(--display); }
 .shell-student .gaps b { color: var(--blue); border-bottom: 3px solid var(--mark); }
 .shell-student .choice.wrong { border-color: #ffb3a1; background: #fff0ec; }
 .shell-student .ready { justify-items: stretch; text-align: center; padding-top: 12px; }
-.shell-student .ready > img { width: 150px; justify-self: center; }
+.shell-student .ready > .treo { width: 104px; justify-self: center; }
 .shell-student .ready .tally { font-size: 1.2rem; } .shell-student .ready .tally b { font: 700 1.6rem var(--display); }
 .shell-student .ready .fact, .shell-student .ready .next { text-align: left; }
