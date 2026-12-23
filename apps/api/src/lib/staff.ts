@@ -67,12 +67,19 @@ export const academyCurrency = async (db: Db, academyId: string) =>
   (await db.select({ currency: academy.currency }).from(academy).where(eq(academy.id, academyId)))[0]!.currency;
 
 interface Member extends Record<string, unknown> { id: string; displayName: string; status: 'active' | 'on_leave' | 'ended'; hiredOn: string | null; endedOn: string | null }
+/** Teachers of the school, and those removed from it: what they earned before leaving is still owed. */
 export async function teacherMembers(db: Db, academyId: string): Promise<Member[]> {
   const res = await db.execute<Member>(sql`
     select u.id, u.display_name as "displayName", coalesce(p.status::text, 'active') as status, p.hired_on::text as "hiredOn", p.ended_on::text as "endedOn"
     from treoo.membership m join treoo.app_user u on u.id = m.user_id
     left join treoo.teacher_profile p on p.academy_id = m.academy_id and p.user_id = m.user_id
-    where m.academy_id = ${academyId} and m.role = 'teacher' order by u.display_name, u.id`);
+    where m.academy_id = ${academyId} and m.role = 'teacher'
+    union all
+    select u.id, u.display_name, 'ended', p.hired_on::text, least(p.ended_on, (f.removed_at at time zone a.timezone)::date)::text
+    from treoo.former_member f join treoo.app_user u on u.id = f.user_id join treoo.academy a on a.id = f.academy_id
+    left join treoo.teacher_profile p on p.academy_id = f.academy_id and p.user_id = f.user_id
+    where f.academy_id = ${academyId} and f.role = 'teacher' and not exists (select 1 from treoo.membership m where m.academy_id = f.academy_id and m.user_id = f.user_id)
+    order by 2, 1`);
   return res.rows;
 }
 

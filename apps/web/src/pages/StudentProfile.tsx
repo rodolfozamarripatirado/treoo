@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api, fmtDate } from '../api';
 import { ErrorNote, Loading, StatusPill } from '../components/ui';
 import { useLoad, useMobile, useSession } from '../session';
-import { CatchUpLine, GoalLine, StudentGlance, useCatchUp } from '../components/StudentGlance';
+import { CatchUpLine, GoalLine, StudentGlance, practising, useCatchUp } from '../components/StudentGlance';
 import { AssessmentList, SKILLS, type Assessment } from '../components/Assessments';
 
 export interface Profile {
@@ -15,6 +15,7 @@ export interface Profile {
   vocab: { reviewed: number; strong: number };
   notes: { id: string; body: string; createdAt: string; authorId: string; authorName: string }[];
   practice: {
+    rhythm: { streak: number; weekDays: number; weekGoal: number; lastOn: string | null };
     answered: number; accuracyPct: number | null;
     ranking: { skill: string; attempts: number; accuracyPct: number }[];
     latestSummary: { topic: string; completedAt: string | null; summary: { strengths: string[]; weaknesses: string[]; advice: string } | null } | null;
@@ -63,6 +64,7 @@ export function StudentProfile() {
         </section>
         <section className="sheet stack">
           <h2 style={{ margin: 0 }}>AI practice</h2>
+          {data.practice.rhythm.lastOn && <p style={{ margin: 0 }}><strong>{practising(data.practice.rhythm)}</strong></p>}
           {data.practice.answered === 0 ? <p className="muted" style={{ margin: 0 }}>No practice sets answered yet.</p> : (
             <>
               <p className="muted small" style={{ margin: 0 }}>{data.practice.answered} exercises answered{data.practice.accuracyPct == null ? '' : `, ${data.practice.accuracyPct}% accuracy`}</p>

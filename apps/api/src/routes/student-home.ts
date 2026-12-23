@@ -6,6 +6,7 @@ import { attendance, attendanceCheckIn, classSession, enrollment, room, site, st
 import { classMoment, locate, suggestedStatus } from '../lib/check-in.js';
 import { dailyState } from '../lib/daily-practice.js';
 import { conflict, notFound } from '../lib/errors.js';
+import { achievements, practiceDays, rhythm } from '../lib/motivation.js';
 import { academyTimeZone, localToday } from '../lib/schedule.js';
 import { parse, uuidParam } from '../lib/validate.js';
 
@@ -48,7 +49,16 @@ export const studentHomeRoutes: FastifyPluginAsync = async (app) => {
       canCheckIn: next.moment === 'open' && !next.s.attendance, usesLocation: next.s.latitude !== null && next.s.longitude !== null,
       attendance: next.s.attendance, checkIn: next.s.checkIn, checkedInAt: next.s.checkedInAt,
     };
-    return { today, class: view ?? null, tasksToDo: tasks.rows[0]!.n, daily: await dailyState(db, c, today) };
+    return { today, class: view ?? null, tasksToDo: tasks.rows[0]!.n, daily: await dailyState(db, c, today), rhythm: rhythm(await practiceDays(db, c.academyId, c.userId, tz), today) };
+  });
+
+  /** My practice habit and what I have achieved. Worked out from my answers each time, so nothing can get out of step. */
+  app.get('/achievements', async (req) => {
+    const c = ctx(req, 'student');
+    const tz = await academyTimeZone(db, c.academyId);
+    const today = localToday(tz);
+    const days = await practiceDays(db, c.academyId, c.userId, tz);
+    return { today, rhythm: rhythm(days, today), achievements: await achievements(db, c.academyId, c.userId, tz, days) };
   });
 
   /**
