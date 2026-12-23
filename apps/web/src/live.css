@@ -1,0 +1,50 @@
+/* Class tools: board, timer and pairs, for the teacher, the projector and the students */
+.live-board { display: block; width: 100%; aspect-ratio: 1; background: #fff; border: 2px solid #b9c3ee; border-radius: 18px; }
+.board-edit .live-board { touch-action: none; cursor: crosshair; -webkit-user-select: none; user-select: none; }
+.board-edit, .board-side { display: grid; gap: 10px; align-content: start; }
+.board-side p { margin: 0; font-size: .95rem; }
+.board-pens { display: flex; align-items: center; gap: 8px; }
+.board-pens .btn { flex: 1; padding: 0 8px; }
+.pen { flex: none; width: 48px; height: 48px; padding: 0; border-radius: 50%; border: 8px solid #fff; background: var(--pen); cursor: pointer; }
+.pen[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--pen); border-width: 5px; }
+.board-pens .btn[aria-pressed='true'] { background: var(--mark); border-color: var(--ink); color: var(--ink); }
+.board-write { display: flex; gap: 8px; }
+.board-write input { flex: 1; min-width: 0; min-height: 50px; border-radius: 14px; font-size: 1.05rem; }
+.tools > h1 { margin-top: 6px; }
+.tool-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+.tool-tiles a { display: grid; justify-items: center; gap: 8px; border-radius: 22px; padding: 18px 8px 14px; color: var(--ink); text-decoration: none; font: 700 1.2rem/1.2 var(--display); }
+.tool-tiles svg { height: 72px; fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.teach-two { display: flex; gap: 10px; }
+.teach-two .btn { flex: 1; padding: 0 8px; white-space: normal; line-height: 1.2; }
+.teach .btn.timing { background: var(--mark); border-color: var(--mark); font-variant-numeric: tabular-nums; }
+.minutes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 10px 0 16px; }
+.minutes button { display: grid; place-content: center; min-height: 104px; border: 0; border-radius: 22px; background: #ffd84d; color: var(--ink); font: 1rem var(--body); cursor: pointer; }
+.minutes b { font: 700 2.4rem/1 var(--display); }
+.countdown { display: grid; justify-items: center; text-align: center; gap: 4px; background: var(--ink); color: #fff; border-radius: 28px; padding: 26px 16px; }
+.countdown b { font: 700 clamp(4rem, 22vw, 7rem)/1 var(--display); font-variant-numeric: tabular-nums; }
+.tools .countdown { margin: auto 0; padding: 48px 16px; }
+.countdown.soon { background: var(--mark); color: var(--ink); }
+.countdown.up { background: #ffb3a1; color: var(--ink); }
+.countdown.up b { font-size: clamp(2.6rem, 14vw, 4.4rem); }
+.team-list { list-style: none; margin: 4px 0; padding: 0; }
+.team-list li { padding: 14px 0; border-top: 1px solid var(--rule); font: 700 1.25rem/1.3 var(--display); overflow-wrap: anywhere; }
+.shell-student .live-now { background: var(--mark); }
+.shell-student .live-now span span { color: var(--ink); }
+.live h1 { margin: 0; }
+.live .countdown { padding: 18px 16px; }
+
+/* Computer and projector: the board takes the height, the pens go beside it. */
+@media (min-width: 861px) {
+  .teach.tools-board { max-width: 1240px; }
+  .tools-board .board-edit, .class-screen .board-edit { grid-template-columns: auto minmax(240px, 340px); justify-content: center; gap: 24px; }
+  .tools-board .live-board { width: min(calc(100dvh - 110px), 62vw); }
+}
+.class-screen { width: 100%; display: grid; gap: 14px; }
+.class-screen > .row { justify-content: space-between; }
+.class-screen .live-board { width: min(calc(100dvh - 330px), 60vw); min-width: 280px; }
+.class-screen .countdown { padding: 0; background: none; color: var(--mark); display: flex; gap: 14px; align-items: baseline; }
+.class-screen .countdown.up { color: #ffb3a1; }
+.class-screen .countdown b, .class-screen .countdown.up b { font-size: 3.4rem; }
+.class-mode .board-side .muted { color: rgba(255,255,255,.8); }
+.class-mode .board-side .btn[aria-pressed='true'] { background: var(--mark); color: var(--ink); }
+.class-mode .pen[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--ink), 0 0 0 6px var(--mark); }
