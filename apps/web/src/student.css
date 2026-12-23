@@ -169,3 +169,5 @@
 .shell-student .badges li { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 12px 6px; border-radius: 18px; background: #fff; text-align: center; color: var(--ink-soft); font-size: .9rem; line-height: 1.2; }
 .shell-student .badges svg { width: 34px; }
 .shell-student .badges .on { background: var(--mark); color: var(--ink); }
+/* The achievement takes the place of "You practised", so Finish stays on screen. */
+.shell-student .won ~ .fact.only { display: none; }

@@ -106,7 +106,7 @@ function Result({ r, topic }: { r: NonNullable<Set['daily']>; topic: string }) {
       <NewAchievement />
       {r.fixed > 0
         ? <section className="fact"><b>{r.fixed === 1 ? '1 mistake fixed' : `${r.fixed} mistakes fixed`}</b><span>{r.fixedSkills.join(', ')}</span></section>
-        : r.right > 0 && <section className="fact"><b>You practised</b><span>{topic}</span></section>}
+        : r.right > 0 && <section className="fact only"><b>You practised</b><span>{topic}</span></section>}
       {r.again.length > 0 && <section className="next"><span><b>{r.total - r.right === 1 ? '1 to try again' : `${r.total - r.right} to try again`} tomorrow</b><span>{r.again.join(', ')}</span></span></section>}
       <Link className="btn primary wide" to="/me">Finish</Link>
     </div>
