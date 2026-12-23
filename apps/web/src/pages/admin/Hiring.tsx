@@ -44,14 +44,15 @@ export function Hiring() {
       {closed.length > 0 && <details className="card"><summary>Finished ({closed.length})</summary>{closed.map((c) => (
         <div key={c.id} className="sum"><span><b>{c.name}</b><span className="muted small">{c.stage === 'hired' ? 'Hired' : 'Not selected'}</span></span>{c.stage === 'hired' ? c.hiredUserId && <Link to={`/teachers/${c.hiredUserId}`}>Open card</Link> : <button className="btn quiet" onClick={() => move(c, 'applied', `${c.name} is back`)}>Consider again</button>}</div>
       ))}</details>}
-      <Dialog open={!!edit} onClose={() => setEdit(null)} label="Candidate">{edit && <Edit c={edit === 'new' ? null : edit} onClose={() => setEdit(null)} onReject={(c) => move(c, 'rejected', 'Moved to Finished')} onDone={() => { setEdit(null); reload(); toast('Candidate saved'); }} />}</Dialog>
+      <Dialog open={!!edit} onClose={() => setEdit(null)} label="Candidate">{edit && <Edit c={edit === 'new' ? null : edit} onClose={() => setEdit(null)} onMove={move} onDone={() => { setEdit(null); reload(); toast('Candidate saved'); }} />}</Dialog>
       <Dialog open={!!hire} onClose={() => setHire(null)} label="Hire">{hire && <Hire c={hire} onClose={() => setHire(null)} />}</Dialog>
       {node}
     </div>
   );
 }
 
-function Edit({ c, onClose, onDone, onReject }: { c: Candidate | null; onClose: () => void; onDone: () => void; onReject: (c: Candidate) => void }) {
+function Edit({ c, onClose, onDone, onMove }: { c: Candidate | null; onClose: () => void; onDone: () => void; onMove: (c: Candidate, stage: Stage, msg: string) => void }) {
+  const before = c && STAGES[STAGES.findIndex((s) => s.key === c.stage) - 1];
   const [v, setV] = useState({ name: c?.name ?? '', email: c?.email ?? '', notes: c?.notes ?? '' });
   const [b, setB] = useState(toBackground(c ?? { phone: null, englishLevel: null, certifications: [], experienceYears: null }));
   return (
@@ -63,7 +64,7 @@ function Edit({ c, onClose, onDone, onReject }: { c: Candidate | null; onClose: 
       </div>
       <BackgroundFields v={b} set={(x) => setB({ ...b, ...x })} />
       <label className="field">Notes<textarea value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} /></label>
-      {c && <button type="button" className="btn danger" style={{ justifySelf: 'start' }} onClick={() => onReject(c)}>Not selected</button>}
+      {c && <div className="row">{before && <button type="button" className="btn quiet" onClick={() => onMove(c, before.key, `${c.name} moved`)}>Back to {before.title.toLowerCase()}</button>}<button type="button" className="btn danger" onClick={() => onMove(c, 'rejected', 'Moved to Finished')}>Mark as not selected</button></div>}
     </DialogForm>
   );
 }
@@ -78,7 +79,7 @@ function Hire({ c, onClose }: { c: Candidate; onClose: () => void }) {
       onSubmit={async () => { setId((await api<{ teacherId: string }>(`/staff/candidates/${c.id}/hire`, { body: { hiredOn, password: password || undefined } })).teacherId); }}>
       <p>This creates a teacher account for {c.email}.</p>
       <label className="field">First day<input type="date" required value={hiredOn} onChange={(e) => setHiredOn(e.target.value)} /></label>
-      <label className="field">First password <span className="hint">At least 10 characters. Leave it empty if they already use Treoo.</span><input type="password" autoComplete="new-password" minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+      <label className="field">First password <span className="hint">At least 10 characters. Write it down for them. Leave it empty if they already use Treoo.</span><input autoComplete="off" spellCheck={false} minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
     </DialogForm>
   );
 }

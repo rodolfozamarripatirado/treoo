@@ -66,7 +66,7 @@ export function Classes() {
     } catch (e) { setErr((e as Error).message); }
   };
   const t = today();
-  const upcoming = (sessions.data ?? []).filter((s) => s.scheduledOn >= t).reverse();
+  const upcoming = (sessions.data ?? []).filter((s) => s.scheduledOn >= t).sort((a, b) => `${a.scheduledOn}${a.startTime ?? ''}`.localeCompare(`${b.scheduledOn}${b.startTime ?? ''}`));
   const past = (sessions.data ?? []).filter((s) => s.scheduledOn < t);
 
   return (

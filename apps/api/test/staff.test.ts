@@ -150,3 +150,25 @@ it('demo history loads once and every total matches its parts', async () => {
   expect(pay.status).toBe('open');
   for (const l of pay.lines) expect(l.items.reduce((s: number, i: { amountCents: number }) => s + i.amountCents, 0)).toBe(l.totalCents);
 });
+
+describe('changing the teacher of a group', () => {
+  it('moves the classes still to be taught, never the past ones', async () => {
+    const past = await addClass('2026-03-24'), next = await addClass('2099-03-24', { status: 'planned' }), off = await addClass('2099-03-25', { status: 'cancelled' }), done = await addClass('2099-03-26', { status: 'planned' });
+    await db.execute(sql`insert into treoo.teacher_attendance (session_id, academy_id, teacher_id, status, recorded_by) values (${done}, ${IDS.academyA}, ${IDS.alex}, 'present', ${IDS.alex})`);
+    const { rows: [g] } = await db.execute<{ name: string; teacherId: string }>(sql`select name, teacher_id as "teacherId" from treoo.student_group where id = ${IDS.groupB2}`);
+    const put = (teacherId: string) => app.inject({ method: 'PUT', url: `/api/groups/${IDS.groupB2}`, payload: { name: g!.name, level: 'B2', schedule: null, teacherId }, ...olivia });
+    const teacherOf = async (id: string) => (await db.execute<{ t: string }>(sql`select teacher_id as t from treoo.class_session where id = ${id}`)).rows[0]!.t;
+    expect((await put(IDS.ana)).statusCode).toBe(200);
+    expect([await teacherOf(past), await teacherOf(next), await teacherOf(off), await teacherOf(done)]).toEqual([IDS.alex, IDS.ana, IDS.alex, IDS.alex]);
+    await put(g!.teacherId);
+    expect(await teacherOf(next)).toBe(g!.teacherId);
+    await db.execute(sql`delete from treoo.class_session where id in (${past}, ${next}, ${off}, ${done})`);
+  });
+  it('counts the groups of each place', async () => {
+    const sites = (await app.inject({ method: 'GET', url: '/api/academy/sites', ...olivia })).json() as { id: string; groups: number }[];
+    const { rows } = await db.execute<{ id: string; n: number }>(sql`select s.id, count(g.id)::int as n from treoo.site s left join treoo.student_group g on g.site_id = s.id where s.academy_id = ${IDS.academyA} group by 1`);
+    expect(sites.length).toBeGreaterThan(0);
+    expect(sites.reduce((s, x) => s + x.groups, 0)).toBeGreaterThan(0);
+    for (const s of sites) expect(s.groups).toBe(rows.find((r) => r.id === s.id)!.n);
+  });
+});
