@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AiUnavailableError, createAiAdapter } from '../src/ai/adapter.js';
 import { createFailoverAdapter, type AiLogEntry } from '../src/ai/failover.js';
+import { homeworkTask } from '../src/ai/homework.js';
 import { closeTask, intentTask } from '../src/ai/teacher-tasks.js';
 import { loadEnv } from '../src/env.js';
 import { hideContacts, hideNames } from '../src/lib/privacy.js';
@@ -112,6 +113,16 @@ describe('main and backup AI', () => {
     const s = setup(() => says('{"items":[]}'), () => says(JSON.stringify({ items: [item] })));
     const r = await s.ai.generatePractice({ topic: 'x', stage: 'b1_gaps', cefr: 'B1', type: 'gap_fill', count: 1, difficulty: 'easy' });
     expect(r.items).toHaveLength(1);
+    expect(s.who()).toEqual(['main', 'backup']);
+  });
+
+  it('writes homework with the backup, with the long time limit, and drops a broken question', async () => {
+    const slow = async () => { await new Promise((r) => setTimeout(r, 60)); return says(JSON.stringify({ items: [
+      { type: 'gap_fill', prompt: 'She {{went}} home. (go)', options: null, answer: null }, { type: 'gap_fill', prompt: 'No gap here.', options: null, answer: null },
+      { type: 'single_choice', prompt: 'Pick', options: ['a', 'b', 'c'], answer: 2 }] })); };
+    const s = setup(() => says('{"items":[]}'), slow, { AI_QUICK_TIMEOUT_MS: '20', AI_TIMEOUT_MS: '2000' });
+    const r = await s.ai.runTask(homeworkTask({ topic: 'Past simple', level: 'A2', goal: null }));
+    expect(r).toMatchObject({ origin: 'api', result: { items: [{ type: 'gap_fill' }, { type: 'single_choice', answer: 2 }] } });
     expect(s.who()).toEqual(['main', 'backup']);
   });
 

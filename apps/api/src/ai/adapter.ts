@@ -615,7 +615,7 @@ export function createChatAdapter(o: { mode: 'openrouter' | 'api'; textModel: st
       return { ...parseClassPlan(content, r), origin: o.mode };
     },
     async runTask(task) {
-      const content = await o.chat(o.textModel, [{ role: 'user', content: task.prompt }], { name: task.name, schema: task.jsonSchema }, true);
+      const content = await o.chat(o.textModel, [{ role: 'user', content: task.prompt }], { name: task.name, schema: task.jsonSchema }, !task.long);
       return { result: readTask(task, content), origin: o.mode };
     },
     async generatePractice(r) {

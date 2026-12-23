@@ -7,6 +7,8 @@ export interface AiTask<T> {
   jsonSchema: object;
   schema: z.ZodType<T>;
   mock: () => T;
+  /** Writes a lot, so it gets the long time limit. */
+  long?: boolean;
 }
 
 /** Lower case, without accents, for comparing what a teacher types with names and keywords. */

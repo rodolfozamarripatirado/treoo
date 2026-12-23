@@ -7,6 +7,7 @@ import { AiUnavailableError } from '../ai/adapter.js';
 import { assignment, classSession, curriculumTopic, exercise, lesson } from '../db/schema.js';
 import { getManagedGroup } from '../lib/access.js';
 import { HttpError, badRequest, conflict, notFound } from '../lib/errors.js';
+import { hiderFor } from '../lib/privacy.js';
 import { isoDate, parse, uuidParam } from '../lib/validate.js';
 import { ExerciseBody, normaliseExercise } from './exercises.js';
 
@@ -34,8 +35,10 @@ export const homeworkRoutes: FastifyPluginAsync = async (app) => {
     const c = ctx(req, 'teacher', 'admin');
     const r = await load(c, parse(uuidParam, req.params).id);
     try {
-      const { result, origin } = await ai.runTask(homeworkTask({ topic: r.topic || 'everyday English', level: r.group.level, goal: r.goal ?? r.objective }));
-      return { topic: r.topic, items: result.items, origin };
+      const people = await hiderFor(db, c);
+      const goal = r.goal ?? r.objective;
+      const { result, origin } = await ai.runTask(homeworkTask({ topic: people.hide(r.topic || 'everyday English'), level: r.group.level, goal: goal && people.hide(goal) }));
+      return { topic: r.topic, items: people.show(result.items), origin };
     } catch (e) {
       if (e instanceof AiUnavailableError) throw new HttpError(503, 'ai_unavailable', `${e.message} Your class is saved. You can send practice later.`);
       throw e;
