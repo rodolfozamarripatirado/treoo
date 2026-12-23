@@ -4,11 +4,12 @@ import { api, today } from '../api';
 import { Roll, rollRecords, startRoll, type Att } from '../components/Roll';
 import { Treo } from '../components/Ask';
 import { SendPractice } from '../components/SendPractice';
+import { GoalCheck, cameIn, type ClassGoal } from '../components/GoalCheck';
 import { AiPill, ErrorNote, Loading } from '../components/ui';
 import { useLoad } from '../session';
 import { forgetPlace, type ClassInfo } from './Teach';
 
-interface Draft { attendance: Record<string, Att>; unknown: string[]; notes: string; forStudents: string; nextTime: string; origin: string }
+interface Draft { attendance: Record<string, Att>; unknown: string[]; notes: string; forStudents: string; nextTime: string; gotIt: string[]; notYet: string[]; origin: string }
 const NEXT = 'Next time: ';
 /** Private notes end with a "Next time" line; Prepare offers it when planning the following class. */
 export const splitNotes = (all: string | null) => { const t = all ?? '', i = t.lastIndexOf(NEXT); return i < 0 ? { notes: t, next: '' } : { notes: t.slice(0, i).trim(), next: t.slice(i + NEXT.length).trim() }; };
@@ -17,12 +18,14 @@ export const splitNotes = (all: string | null) => { const t = all ?? '', i = t.l
 export function CloseClass() {
   const { id = '' } = useParams();
   const { data, error } = useLoad(() => api<ClassInfo>(`/sessions/${id}`), [id]);
+  // The goal is a help, not a requirement: without it the class still closes.
+  const goal = useLoad(() => api<ClassGoal>(`/outcomes/session/${id}`).catch((): ClassGoal => ({ goal: null, students: [] })), [id]);
   if (error) return <ErrorNote msg={error} />;
-  if (!data) return <Loading />;
-  return <CloseForm key={id} s={data} />;
+  if (!data || !goal.data) return <Loading />;
+  return <CloseForm key={id} s={data} goal={goal.data} />;
 }
 
-function CloseForm({ s }: { s: ClassInfo }) {
+function CloseForm({ s, goal }: { s: ClassInfo; goal: ClassGoal }) {
   const carried = (useLocation().state as { ask?: string } | null)?.ask ?? '';
   const old = splitNotes(s.privateNotes);
   const written = !!(s.privateNotes || s.sharedNotes);
@@ -30,6 +33,8 @@ function CloseForm({ s }: { s: ClassInfo }) {
   const [stage, setStage] = useState<'ask' | 'check' | 'done'>(written && !carried ? 'check' : 'ask');
   const [roll, setRoll] = useState(() => startRoll(s.roster));
   const [f, setF] = useState({ notes: old.notes, forStudents: s.sharedNotes ?? '', nextTime: old.next });
+  const [got, setGot] = useState<Record<string, boolean>>(() => Object.fromEntries(goal.students.map((x) => [x.id, x.state === 'reached'])));
+  const [gotTouched, setGotTouched] = useState(false);
   const [unknown, setUnknown] = useState<string[]>([]);
   const [origin, setOrigin] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,6 +47,7 @@ function CloseForm({ s }: { s: ClassInfo }) {
   const write = () => run(async () => {
     const d = await api<Draft>(`/assistant/close/${s.id}`, { body: { text: text.trim() } });
     setRoll({ ...roll, ...d.attendance }); setUnknown(d.unknown); setOrigin(d.origin);
+    if (d.gotIt.length || d.notYet.length) { setGot({ ...got, ...Object.fromEntries([...d.gotIt.map((x) => [x, true]), ...d.notYet.map((x) => [x, false])]) }); setGotTouched(true); }
     const join = (a: string, b: string) => [a, b].filter(Boolean).join('\n');
     setF({ notes: join(f.notes, d.notes), forStudents: join(f.forStudents, d.forStudents), nextTime: join(f.nextTime, d.nextTime) });
     setStage('check'); window.scrollTo(0, 0);
@@ -50,6 +56,7 @@ function CloseForm({ s }: { s: ClassInfo }) {
     await api(`/sessions/${s.id}/attendance`, { method: 'PUT', body: { records: rollRecords(roll) } });
     const privateNotes = [f.notes.trim(), f.nextTime.trim() && NEXT + f.nextTime.trim()].filter(Boolean).join('\n');
     await api(`/sessions/${s.id}/deliver`, { body: { sharedNotes: f.forStudents.trim() || null, privateNotes: privateNotes || null, shareBoard: !!s.shareBoard, shareMaterial: !!s.shareMaterial } });
+    if (goal.goal && gotTouched) await api(`/outcomes/session/${s.id}`, { method: 'PUT', body: { records: cameIn(goal, roll).map((x) => ({ studentId: x.id, state: got[x.id] ? 'reached' : 'practising' })) } });
     forgetPlace(s.id); setStage('done'); window.scrollTo(0, 0);
   });
   // Coming from the start page, the teacher has already said how it went.
@@ -65,6 +72,7 @@ function CloseForm({ s }: { s: ClassInfo }) {
         <Link className="btn primary wide" to={`/plan?group=${s.group.id}${nextClass ? `&class=${nextClass.id}` : ''}`}>Plan the next class</Link>
         {shared ? <p className="muted">Your students can see this class.</p> : <button className="btn wide" disabled={busy} onClick={() => run(async () => { await api(`/sessions/${s.id}/publish`, { method: 'POST' }); setShared(true); })}>Share it with students</button>}
         <SendPractice sessionId={s.id} />
+        <Link className="btn quiet wide" to="/library">Share a worksheet</Link>
         <Link className="btn quiet wide" to="/today">Home</Link>
       </div>
     </div>
@@ -87,6 +95,7 @@ function CloseForm({ s }: { s: ClassInfo }) {
       <div className="row"><p className="muted" style={{ margin: 0 }}>{s.group.name}</p><AiPill origin={origin} /></div>
       {unknown.length > 0 && <div className="notice mark"><p>I couldn’t match {unknown.join(', ')} to one student. Check the list.</p></div>}
       <Roll roster={s.roster} value={roll} onChange={setRoll} />
+      <GoalCheck data={goal} roll={roll} value={got} touched={gotTouched} onChange={(v) => { setGot(v); setGotTouched(true); }} />
       <div className="stack">
         <label className="field">For your students<textarea rows={2} maxLength={2000} value={f.forStudents} onChange={(e) => setF({ ...f, forStudents: e.target.value })} /></label>
         <label className="field">Start with this next time<textarea rows={2} maxLength={1000} value={f.nextTime} onChange={(e) => setF({ ...f, nextTime: e.target.value })} /></label>

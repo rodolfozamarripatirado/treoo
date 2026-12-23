@@ -83,6 +83,7 @@ export function StudentList() {
   const [picked, setPicked] = useState('');
   const groupId = picked || groups.data?.[0]?.id || '';
   const list = useLoad(() => (groupId ? api<{ students: StudentRow[] }>(`/progress/group?groupId=${groupId}`) : Promise.resolve({ students: [] })), [groupId]);
+  const goals = useLoad(() => (groupId ? api<{ total: number; reached: Record<string, number> }>(`/outcomes/group/${groupId}`) : Promise.resolve(null)), [groupId]);
   const reasons = new Map((dash.data?.attention ?? []).map((a) => [a.id, a.reasons]));
   const rows = [...(list.data?.students ?? [])].sort((a, b) => Number(reasons.has(b.id)) - Number(reasons.has(a.id)));
   const err = groups.error ?? list.error;
@@ -97,7 +98,7 @@ export function StudentList() {
           return (
             <li key={s.id}><Link className="list-link" to={`/students/${s.id}`}>
               <strong>{s.displayName}</strong>{reasons.has(s.id) ? <span className="pill late">Look closer</span> : <span />}
-              <span className="muted small">{reasons.get(s.id)?.join('; ') ?? [all ? `Came to ${came} of ${all} classes` : 'No attendance yet', s.avgScore == null ? 'no marked tasks' : `tasks ${s.avgScore}%`].join(', ')}</span>
+              <span className="muted small">{reasons.get(s.id)?.join('; ') ?? [all ? `Came to ${came} of ${all} classes` : 'No attendance yet', goals.data?.total ? `${goals.data.reached[s.id] ?? 0} of ${goals.data.total} goals` : s.avgScore == null ? 'no marked tasks' : `tasks ${s.avgScore}%`].join(', ')}</span>
             </Link></li>
           );
         })}</ul>

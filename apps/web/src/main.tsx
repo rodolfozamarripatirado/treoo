@@ -21,6 +21,8 @@ import { MyClasses, MyClass, MyTasks, MyProgress } from './pages/Student';
 import { StudentHome } from './pages/StudentHome';
 import { StudentOpinion } from './pages/StudentOpinion';
 import { Today } from './pages/Today';
+import { SheetList, SheetPage } from './pages/Library';
+import { StudentGoals } from './pages/StudentGoals';
 import { StudentProfile } from './pages/StudentProfile';
 import { LessonPrint } from './pages/LessonPrint';
 import { VocabLab } from './pages/VocabLab';
@@ -66,6 +68,9 @@ function App() {
         <Route path="/mark" element={<MarkList />} />
         <Route path="/students" element={<StudentList />} />
         <Route path="/students/:id" element={<StudentProfile />} />
+        <Route path="/students/:id/goals" element={<StudentGoals />} />
+        <Route path="/library" element={<SheetList />} />
+        <Route path="/library/:id" element={<SheetPage />} />
         <Route path="/me/vocab" element={<VocabLab />} />
         <Route path="/me/calendar" element={<MyCalendar />} />
         {me.active?.role === 'admin' && <>

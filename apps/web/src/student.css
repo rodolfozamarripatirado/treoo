@@ -92,7 +92,9 @@
 .shell-student .climb ul { list-style: none; margin: 0; padding: 0; }
 .shell-student .climb li { padding: 10px 0 10px 34px; border-top: 1px solid #4f6df0; position: relative; }
 .shell-student .climb li::before { content: ''; position: absolute; left: 0; top: 13px; width: 20px; height: 20px; border-radius: 6px; border: 2px solid #aebdff; }
-.shell-student .climb li.seen::before { background: var(--mark); border-color: var(--mark); }
+.shell-student .climb li.reached::before { background: var(--mark); border-color: var(--mark); }
+.shell-student .climb li.practising::before { background: linear-gradient(0deg, var(--mark) 50%, transparent 50%); border-color: var(--mark); }
+.shell-student .climb li span.note { color: #fff; }
 .shell-student .climb li span:not(.sr-only) { display: block; color: #d6defd; font-size: .95rem; }
 .shell-student .climb :focus-visible { outline-color: var(--mark); }
 .shell-student .fact { background: #a5e8c4; border-radius: 22px; padding: 16px 20px; }
@@ -120,3 +122,5 @@
 .shell-student .did li::marker { font: 700 1.05rem var(--display); color: var(--blue); }
 .shell-student .halves { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .shell-student .flashcard { background: var(--blue); border-radius: 30px; }
+.shell-student .sheet-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.shell-student .sheet-actions .btn { flex: 1; min-width: 120px; }
