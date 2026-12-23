@@ -204,6 +204,13 @@ export const staffRoutes: FastifyPluginAsync = async (app) => {
     return { today, classes: await workedClasses(db, c.academyId, q.from, q.to, today), entries };
   });
 
+  /** Every past class nobody marked, whatever its date. */
+  app.get('/attendance/pending', async (req) => {
+    const c = ctx(req, 'admin');
+    const today = await now(c.academyId);
+    return (await workedClasses(db, c.academyId, '2000-01-01', today, today)).filter((x) => x.state === 'to_confirm');
+  });
+
   app.put('/attendance/:id', async (req) => {
     const c = ctx(req, 'admin');
     const { id } = parse(uuidParam, req.params);
