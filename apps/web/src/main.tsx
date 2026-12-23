@@ -26,6 +26,9 @@ import { CalendarPage } from './pages/Calendar';
 import { MyCalendar } from './pages/StudentV3';
 import { Practice } from './pages/Practice';
 import { Plan } from './pages/Plan';
+import { CloseClass } from './pages/CloseClass';
+import { MyFeedback } from './pages/MyFeedback';
+import { Teach } from './pages/Teach';
 import { MarkList, StudentList } from './pages/TeacherLists';
 
 function Home() {
@@ -43,6 +46,7 @@ function App() {
     <Routes>
       <Route path="/login" element={<Navigate to="/" replace />} />
       <Route path="/classes/:id/present" element={<Present />} />
+      <Route path="/classes/:id/teach" element={<Teach />} />
       <Route path="/lessons/:id/print" element={<LessonPrint />} />
       <Route element={<Shell />}>
         <Route path="/" element={<Home />} />
@@ -63,6 +67,8 @@ function App() {
         <Route path="/lessons/:id/preview" element={<LessonPreview />} />
         <Route path="/classes" element={<Classes />} />
         <Route path="/classes/:id" element={<ClassDetail />} />
+        <Route path="/classes/:id/close" element={<CloseClass />} />
+        <Route path="/feedback" element={<MyFeedback />} />
         <Route path="/groups" element={<Groups />} />
         <Route path="/groups/:id" element={<GroupDetail />} />
         <Route path="/people" element={<People />} />

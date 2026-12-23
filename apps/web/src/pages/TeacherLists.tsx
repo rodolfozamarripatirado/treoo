@@ -1,35 +1,75 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, fmtDate, type Group } from '../api';
-import { ErrorNote, Loading } from '../components/ui';
+import { Treo } from '../components/Ask';
+import { AiPill, ErrorNote, Loading } from '../components/ui';
 import { useLoad } from '../session';
 import type { Dash } from './Today';
 
-/** Everything waiting for the teacher after class: answers to mark and classes to share. */
+interface Waiting { id: string; studentId: string; studentName: string; groupName: string; prompt: string; type: string; answer: unknown; points: number; createdAt: string }
+
+/** Marking one answer at a time. Treoo suggests a mark and a comment; the student sees them only once the teacher saves. */
 export function MarkList() {
-  const { data, error } = useLoad(() => api<Dash>('/dashboard'), []);
+  const { data, error } = useLoad(() => api<{ items: Waiting[] }>('/assistant/marking'), []);
+  const dash = useLoad(() => api<Dash>('/dashboard'), []);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [marked, setMarked] = useState<string[]>([]);
   if (error) return <ErrorNote msg={error} />;
   if (!data) return <Loading />;
+  const left = data.items.filter((x) => !marked.includes(x.id));
+  const now = left.find((x) => !skipped.includes(x.id));
+  if (now) return <MarkOne key={now.id} item={now} count={left.length} onSaved={() => { setMarked([...marked, now.id]); window.scrollTo(0, 0); }} onSkip={() => setSkipped([...skipped, now.id])} />;
   return (
     <div className="phone">
-      <h1>Mark</h1>
-      <p className="muted">Multiple choice and gap tasks mark themselves. Written answers wait here for you.</p>
-      {data.toMark.length === 0 ? <div className="empty"><p>No answers waiting.</p></div> : (
-        <ul className="list">{data.toMark.map((m) => (
-          <li key={m.assignmentId}><Link className="list-link" to={`/groups/${m.groupId}?open=${m.assignmentId}`}>
-            <strong>{m.prompt}</strong><span className="pill draft">{m.pending} to mark</span><span className="muted small">{m.groupName}</span>
-          </Link></li>
-        ))}</ul>
-      )}
-      {data.toPublish.length > 0 && (
+      <div className="theirs"><Treo /><p>{left.length ? `${left.length} left for later.` : marked.length ? 'All marked. Nice work!' : 'Nothing to mark.'}</p></div>
+      {left.length > 0 && <button className="btn primary wide" onClick={() => setSkipped([])}>Go back to them</button>}
+      {!!dash.data?.toPublish.length && (
         <section>
-          <h2>Taught but not published</h2>
-          <p className="muted small">Students only see a class after you publish it.</p>
-          <ul className="list">{data.toPublish.map((s) => (
+          <h2>Not shared with students yet</h2>
+          <ul className="list">{dash.data.toPublish.map((s) => (
             <li key={s.id}><Link className="list-link" to={`/classes/${s.id}`}><strong>{fmtDate(s.scheduledOn)}</strong><span /><span className="muted small">{[s.groupName, s.topic].filter(Boolean).join(', ')}</span></Link></li>
           ))}</ul>
         </section>
       )}
+    </div>
+  );
+}
+
+function MarkOne({ item, count, onSaved, onSkip }: { item: Waiting; count: number; onSaved: () => void; onSkip: () => void }) {
+  const tip = useLoad(() => api<{ score: number; comment: string; origin: string }>(`/assistant/marking/${item.id}`, { method: 'POST' }), [item.id]);
+  const [score, setScore] = useState<number | null>(null);
+  const [comment, setComment] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const waiting = !tip.data && !tip.error;
+  const points = score ?? tip.data?.score ?? null;
+  const text = comment ?? tip.data?.comment ?? '';
+  const by = item.points <= 5 ? 0.5 : 1;
+  const step = (d: number) => setScore(Math.min(item.points, Math.max(0, (points ?? 0) + d)));
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try { await api(`/attempts/${item.id}/review`, { method: 'PUT', body: { teacherScore: points, feedback: text.trim() || null } }); onSaved(); }
+    catch (e) { setErr((e as Error).message); setBusy(false); }
+  };
+  return (
+    <div className="phone">
+      <p className="muted" style={{ margin: 0 }}>{count === 1 ? 'Last one' : `${count} to mark`}</p>
+      <h1>{item.studentName}</h1>
+      <p>{item.prompt}</p>
+      <blockquote className="answer">{typeof item.answer === 'string' ? item.answer : JSON.stringify(item.answer)}</blockquote>
+      <div className="score" role="group" aria-label="Mark">
+        <button className="btn" aria-label="Lower" disabled={points === 0} onClick={() => step(-by)}>−</button>
+        <span aria-live="polite"><b>{points ?? (waiting ? '…' : '–')}</b> of {item.points}</span>
+        <button className="btn" aria-label="Higher" disabled={points === item.points} onClick={() => step(by)}>+</button>
+      </div>
+      <div className="stack">
+        <label className="field">Comment for {item.studentName.split(' ')[0]}<textarea rows={3} maxLength={3000} value={text} placeholder={waiting ? 'Reading the answer…' : ''} onChange={(e) => setComment(e.target.value)} /></label>
+        {tip.data && <AiPill origin={tip.data.origin} />}
+        {tip.error && <p className="muted small" style={{ margin: 0 }}>{tip.error}</p>}
+        <ErrorNote msg={err} />
+        <button className="btn primary wide" disabled={busy || points == null} onClick={save}>{busy ? 'Saving…' : 'Save mark'}</button>
+        <button className="btn quiet wide" disabled={busy} onClick={onSkip}>Later</button>
+      </div>
     </div>
   );
 }
@@ -49,7 +89,6 @@ export function StudentList() {
   return (
     <div className="phone">
       <h1>Students</h1>
-      <p className="muted">Open a student to see their attendance, tasks and progress.</p>
       <ErrorNote msg={err} />
       {(groups.data?.length ?? 0) > 1 && <label className="field">Group<select value={groupId} onChange={(e) => setPicked(e.target.value)}>{groups.data!.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
       {!err && (!groups.data || !list.data) ? <Loading /> : rows.length === 0 ? !err && <div className="empty"><p>{groups.data?.length ? 'No students in this group yet.' : 'You have no groups yet. Your academy administrator can assign you one.'}</p></div> : (
@@ -63,7 +102,6 @@ export function StudentList() {
           );
         })}</ul>
       )}
-      <p className="muted small">Based on what is recorded in Treoo. A prompt to check in, not a judgement.</p>
     </div>
   );
 }

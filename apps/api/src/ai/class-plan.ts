@@ -119,6 +119,20 @@ export function mockClassPlan(r: ClassPlanRequest): ClassPlanReply {
     splitMinutes(total).forEach((x, i) => { next.steps[i]!.minutes = x; });
     return { reply: `Simulated AI: same goal in ${total} minutes.`, plan: next, totalMinutes: total };
   }
+  const change = (i: number, title: string, instructions: string, reply: string): ClassPlanReply => {
+    next.steps[i] = { ...next.steps[i]!, title, instructions };
+    return { reply: `Simulated AI: ${reply}`, plan: next, totalMinutes: r.totalMinutes };
+  };
+  const last = /last class:\s*([\s\S]+)/i.exec(r.request);
+  if (last) return change(0, 'Finish what we left', last[1]!.trim(), 'Start now picks up what was left last time.');
+  if (/\beasier\b|mas facil|más fácil/.test(q)) return change(2, 'Choose the right one', 'Write six sentences on the board with two options each. Pairs choose the right one and say why.', 'Practise now gives students options to choose from.');
+  if (/\bharder\b|mas dificil|más difícil/.test(q)) return change(2, 'Change the sentence', 'Write six sentences on the board. Pairs rewrite each one as a question and as a negative, then add a reason.', 'Practise now asks students to rewrite sentences.');
+  if (/\bshorter\b|mas corta|más corta/.test(q)) {
+    const total = Math.max(20, r.totalMinutes - 15);
+    if (total === r.totalMinutes) return same('This class is already as short as it can be.');
+    splitMinutes(total).forEach((x, i) => { next.steps[i]!.minutes = x; });
+    return { reply: `Simulated AI: same goal in ${total} minutes.`, plan: next, totalMinutes: total };
+  }
   if (/board|pizarr|copies|copias/.test(q)) {
     next.steps[2] = { ...next.steps[2]!, title: 'Correct it on the board', instructions: 'Write eight sentences on the board, half of them wrong. Teams take turns to come up and correct one.' };
     return { reply: 'Simulated AI: Practise now needs only the board.', plan: next, totalMinutes: r.totalMinutes };
@@ -130,5 +144,7 @@ export function mockClassPlan(r: ClassPlanRequest): ClassPlanReply {
     next.steps[3]!.minutes += moved;
     return { reply: `Simulated AI: I moved ${moved} minutes to Use it, where students speak freely.`, plan: next, totalMinutes: r.totalMinutes };
   }
-  return same('I only understand a few requests, such as "90 minutes", "only the board" or "more speaking". Connect a real AI to ask for anything.');
+  if (!r.current) return { reply: 'Simulated AI: here is a class in five steps. Change anything you like.', plan: base, totalMinutes: r.totalMinutes };
+  if (/\b(plan|prepare|prepara\w*)\b/.test(q)) return same('This class is ready. Tell me what to change.');
+  return same('I only understand a few requests, such as "easier", "shorter", "only the board" or "more speaking". Connect a real AI to ask for anything.');
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { classPlanJsonSchema, classPlanPrompt, mockClassPlan, readClassPlan, type ClassPlanReply, type ClassPlanRequest } from './class-plan.js';
+import type { AiTask } from './teacher-tasks.js';
 import type { Env } from '../env.js';
 
 /**
@@ -135,6 +136,8 @@ export interface AiAdapter {
   suggestVocab(req: { sourceText: string; level?: string | null; max?: number }): Promise<{ items: VocabSuggestion; origin: AiOrigin }>;
   /** Proposes a class in the five fixed steps, or changes the current one as the teacher asks. */
   planClass(req: ClassPlanRequest): Promise<ClassPlanReply & { origin: AiOrigin }>;
+  /** Runs one small task with a checked answer. The simulated adapter uses the task's own mock. */
+  runTask<T>(task: AiTask<T>): Promise<{ result: T; origin: AiOrigin }>;
   /** Writes a batch of practice exercises at one CEFR level and format. */
   generatePractice(req: PracticeGenerationRequest): Promise<{ items: PracticeItemDraft[]; origin: AiOrigin }>;
   /** Marks one open (written) answer: 0..1, feedback and short strength/weakness labels. */
@@ -150,6 +153,14 @@ const vocabJsonSchema = {
 };
 
 export class AiUnavailableError extends Error {}
+
+function readTask<T>(task: AiTask<T>, content: string): T {
+  let raw: unknown;
+  try { raw = parseJsonLoose(content); } catch { throw new AiUnavailableError('The AI returned an answer we could not read. Try again.'); }
+  const r = task.schema.safeParse(raw);
+  if (!r.success) throw new AiUnavailableError('The AI answer did not have the expected shape. Try again.');
+  return r.data;
+}
 
 // JSON Schema handed to Ollama structured outputs.
 const lessonJsonSchema = {
@@ -458,6 +469,13 @@ export function createOllamaAdapter(env: Env, fetchImpl: typeof fetch = fetch): 
       });
       return { ...parseClassPlan(content, r), origin: 'ollama' };
     },
+    async runTask(task) {
+      const content = await call({
+        model: env.OLLAMA_TEXT_MODEL, stream: false, think: false, format: task.jsonSchema,
+        options: { temperature: 0.1 }, messages: [{ role: 'user', content: task.prompt }],
+      });
+      return { result: readTask(task, content), origin: 'ollama' };
+    },
     async generatePractice(r) {
       const content = await call({
         model: env.OLLAMA_TEXT_MODEL, stream: false, think: false, format: practiceBatchJsonSchema,
@@ -632,6 +650,10 @@ export function createOpenRouterAdapter(env: Env, fetchImpl: typeof fetch = fetc
     async planClass(r) {
       const content = await chat(env.OPENROUTER_TEXT_MODEL, [{ role: 'user', content: classPlanPrompt(r) }], { name: 'class_plan', schema: classPlanJsonSchema });
       return { ...parseClassPlan(content, r), origin: 'openrouter' };
+    },
+    async runTask(task) {
+      const content = await chat(env.OPENROUTER_TEXT_MODEL, [{ role: 'user', content: task.prompt }], { name: task.name, schema: task.jsonSchema });
+      return { result: readTask(task, content), origin: 'openrouter' };
     },
     async generatePractice(r) {
       const content = await chat(env.OPENROUTER_TEXT_MODEL, [{ role: 'user', content: practicePrompt(r) }], { name: 'practice_batch', schema: practiceBatchJsonSchema });
@@ -829,6 +851,9 @@ export function createMockAdapter(): AiAdapter {
     async planClass(r) {
       return { ...mockClassPlan(r), origin: 'mock' };
     },
+    async runTask(task) {
+      return { result: task.mock(), origin: 'mock' };
+    },
     async generatePractice(r) {
       return { origin: 'mock', items: mockPracticeItems(r) };
     },
@@ -877,6 +902,7 @@ export function createManualAdapter(): AiAdapter {
     draftLesson: off,
     suggestVocab: off,
     planClass: off,
+    runTask: off,
     generatePractice: off,
     evaluatePracticeAnswer: off,
     summarisePractice: off,

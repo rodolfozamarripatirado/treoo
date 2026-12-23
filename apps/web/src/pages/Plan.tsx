@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api, fmtDate, saveWithRetry, today, type Group, type Lesson } from '../api';
+import { AskField, Treo } from '../components/Ask';
 import { AiPill, ErrorNote, Loading } from '../components/ui';
 import { CLASS_STEPS, isFiveSteps } from '../components/Steps';
 import { useLoad, useSession } from '../session';
+import { splitNotes } from './CloseClass';
 import { classMinutes } from './TeacherHome';
 
 interface Topic { id: string; title: string; objective: string | null; taught: { lastTaught: string; classes: number } | null }
@@ -15,7 +17,7 @@ interface Draft { plan: PlanBody; origin: string | null; lessonId: string | null
 interface PlanReply { reply: string; plan: PlanBody | null; totalMinutes: number; origin: string }
 
 const FREE = 'free';
-const QUICK = ['I only have the whiteboard', 'They need to speak more', 'The class is 90 minutes'];
+const QUICK = ['Easier', 'Harder', 'Shorter'];
 const blank = (): PlanBody => ({ goalCheck: '', steps: CLASS_STEPS.map(() => ({ title: '', instructions: '', minutes: 10 })) });
 const fromLesson = (l: Lesson): Draft => ({
   plan: { goalCheck: l.teacherGuide?.goalCheck ?? '', steps: l.activities.map((a) => ({ title: a.title ?? '', instructions: a.instructions ?? '', minutes: a.durationMinutes ?? 10 })) },
@@ -40,32 +42,36 @@ export function Plan() {
   if (!groupId) return <div className="phone"><h1>Prepare</h1><div className="empty"><p>You have no groups yet. {me?.active?.role === 'admin' ? 'Create one to plan its classes.' : 'Your academy administrator can assign you one.'}</p><Link className="btn" to="/prepare">Lessons and material</Link></div></div>;
   return (
     <div className="phone plan">
-      <h1>Prepare</h1>
-      {groups.data.length > 1 ? <label className="field"><span className="sr-only">Group</span><select value={groupId} onChange={(e) => setGroup(e.target.value)}>{groups.data.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
-        : <p className="muted">{groups.data[0]?.name}</p>}
-      <PlanGroup key={groupId} groupId={groupId} level={groups.data.find((g) => g.id === groupId)?.level ?? null} />
-      <p><Link to="/prepare">Your lessons and material</Link></p>
+      <PlanGroup key={groupId} groupId={groupId} groups={groups.data} onGroup={setGroup} />
     </div>
   );
 }
 
-function PlanGroup({ groupId, level }: { groupId: string; level: string | null }) {
+function PlanGroup({ groupId, groups, onGroup }: { groupId: string; groups: Group[]; onGroup: (id: string) => void }) {
+  const group = groups.find((g) => g.id === groupId);
+  const level = group?.level ?? null;
   const { me } = useSession();
   const [params, setParams] = useSearchParams();
   const classParam = params.get('class');
+  const about = params.get('about')?.trim() || null;
+  // What the teacher asked for on the start page. It is used once, for the class this page opened on.
+  const asked1 = useRef((useLocation().state as { ask?: string } | null)?.ask ?? null);
+  const auto = useRef(true);
+  const takeAuto = () => { if (!auto.current) return null; auto.current = false; return { request: asked1.current }; };
   const base = useLoad(async () => {
-    const [cov, sessions, lessons, ai] = await Promise.all([
+    const [cov, sessions, lessons, ai, lastClass] = await Promise.all([
       api<Coverage>(`/curriculum/coverage?groupId=${groupId}`),
       api<SessionRow[]>(`/sessions?groupId=${groupId}&from=${today()}`),
       api<{ id: string; curriculumTopicId: string | null; ownerId: string; updatedAt: string }[]>('/lessons'),
       api<{ mode: string; available: boolean }>('/ai/status').catch(() => ({ mode: 'manual', available: false })),
+      api<{ last: { privateNotes: string | null } | null }>(`/assistant/last-class?groupId=${groupId}`),
     ]);
     const upcoming = sessions.filter((s) => s.status === 'planned' && !s.publishedAt)
       .sort((a, b) => `${a.scheduledOn.slice(0, 10)}${a.startTime ?? ''}`.localeCompare(`${b.scheduledOn.slice(0, 10)}${b.startTime ?? ''}`));
     // A class that already has a lesson opens on that lesson, whatever its topic.
     const linkedId = upcoming.find((s) => s.id === classParam)?.lessonId;
     const classLesson = linkedId ? await api<Lesson>(`/lessons/${linkedId}`).catch(() => null) : null;
-    return { cov, upcoming, lessons: lessons.filter((l) => l.ownerId === me?.user.id), ai, classLesson };
+    return { cov, upcoming, lessons: lessons.filter((l) => l.ownerId === me?.user.id), ai, classLesson, left: splitNotes(lastClass.last?.privateNotes ?? null).next };
   }, [groupId, classParam]);
   const d = base.data;
   const topics = useMemo(() => d?.cov.units.flatMap((u) => u.topics.map((t) => ({ ...t, unit: u.title }))) ?? [], [d]);
@@ -73,7 +79,8 @@ function PlanGroup({ groupId, level }: { groupId: string; level: string | null }
   if (base.error) return <ErrorNote msg={base.error} />;
   if (!d) return <Loading />;
 
-  const asked = params.get('topic');
+  const same = (t: Topic) => { const a = t.title.toLowerCase(), b = about?.toLowerCase() ?? ''; return !!b && (a.includes(b) || b.includes(a)); };
+  const asked = params.get('topic') ?? (about ? topics.find(same)?.id ?? FREE : null);
   const linked = !asked && forClass?.lessonId && d.classLesson?.id === forClass.lessonId ? d.classLesson : null;
   // The next topic is the first one neither taught nor already planned for an upcoming class.
   const planned = new Set(d.lessons.filter((l) => d.upcoming.some((s) => s.lessonId === l.id)).map((l) => l.curriculumTopicId));
@@ -81,24 +88,25 @@ function PlanGroup({ groupId, level }: { groupId: string; level: string | null }
   const topicId = asked ?? (linked ? linked.curriculumTopicId ?? FREE : next?.id ?? FREE);
   const topic = topics.find((t) => t.id === topicId) ?? null;
   const lessonId = linked?.id ?? (topic ? [...d.lessons].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).find((l) => l.curriculumTopicId === topic.id)?.id : undefined) ?? null;
-  const go = (id: string) => setParams((p) => { const q = new URLSearchParams(p); q.set('group', groupId); q.set('topic', id); return q; }, { replace: true });
+  const go = (id: string) => setParams((p) => { const q = new URLSearchParams(p); q.set('group', groupId); q.set('topic', id); q.delete('about'); return q; }, { replace: true });
 
+  const picker = (
+    <section className="stack">
+      {groups.length > 1 && <label className="field">Group<select value={groupId} onChange={(e) => onGroup(e.target.value)}>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
+      {topics.length > 0 ? (
+        <>
+          <p className="small muted" style={{ margin: 0 }}>{d.cov.level} course: {d.cov.taught} of {d.cov.total} topics taught</p>
+          <Topics topics={topics} selected={topicId} onPick={go} />
+          <p style={{ margin: 0 }}><strong>{topic?.title ?? linked?.topic ?? 'Your own topic'}</strong>{topic?.taught ? `, taught on ${fmtDate(topic.taught.lastTaught)}` : topic && topic.id === next?.id ? ', next in the course' : ''}</p>
+          {topicId === FREE ? next && <button className="btn" onClick={() => go(next.id)}>Back to the course</button> : <button className="btn" onClick={() => go(FREE)}>Teach something else</button>}
+        </>
+      ) : <p className="small muted" style={{ margin: 0 }}>{level ? `There is no course plan for ${level} yet.` : 'This group has no level yet.'} You can still plan a class by its goal.</p>}
+    </section>
+  );
   return (
-    <>
-      <section className="now-card">
-        {topics.length > 0 ? (
-          <>
-            <p className="small">{d.cov.level} course: {d.cov.taught} of {d.cov.total} topics taught</p>
-            <Topics topics={topics} selected={topicId} onPick={go} />
-          </>
-        ) : <p className="small">{level ? `There is no course plan for ${level} yet.` : 'This group has no level yet.'} You can still plan a class by its goal.</p>}
-        <h2>{topic?.title ?? linked?.topic ?? 'Your own topic'}</h2>
-        {topic && <p className="small">{topic.unit}{topic.taught ? `. Taught on ${fmtDate(topic.taught.lastTaught)}` : topic.id === next?.id ? '. Next in the course' : ''}</p>}
-        {topics.length > 0 && <div className="acts">{topicId === FREE ? next && <button className="btn slim" onClick={() => go(next.id)}>Back to the course</button> : <button className="btn slim" onClick={() => go(FREE)}>Teach something else</button>}</div>}
-      </section>
-      <PlanClass key={`${topicId}:${forClass?.id ?? ''}`} storeKey={`treoo-plan:${me?.user.id}:${groupId}:${topicId}`} topic={topic} lessonId={lessonId} level={level ?? d.cov.level}
-        upcoming={d.upcoming} classId={forClass?.id ?? null} ai={d.ai} onSaved={() => { go(topicId); base.reload(); }} />
-    </>
+    <PlanClass key={`${topicId}:${forClass?.id ?? ''}:${topicId === FREE ? about ?? '' : ''}`} storeKey={`treoo-plan:${me?.user.id}:${groupId}:${topicId}`} topic={topic} about={topicId === FREE ? about : null} lessonId={lessonId} level={level ?? d.cov.level}
+      heading={[group?.name, forClass && slot(forClass)].filter(Boolean).join('. ')} picker={picker} left={d.left} takeAuto={takeAuto}
+      upcoming={d.upcoming} classId={forClass?.id ?? null} ai={d.ai} onSaved={() => { go(topicId); base.reload(); }} />
   );
 }
 
@@ -120,19 +128,18 @@ function Topics({ topics, selected, onPick }: { topics: Topic[]; selected: strin
   );
 }
 
-function PlanClass({ storeKey, topic, lessonId, level, upcoming, classId, ai, onSaved }: {
-  storeKey: string; topic: Topic | null; lessonId: string | null; level: string | null; upcoming: SessionRow[]; classId: string | null; ai: { mode: string; available: boolean }; onSaved: () => void;
+function PlanClass({ storeKey, topic, about, lessonId, level, heading, picker, left, takeAuto, upcoming, classId, ai, onSaved }: {
+  storeKey: string; topic: Topic | null; about: string | null; heading: string; picker: ReactNode; left: string; takeAuto: () => { request: string | null } | null; lessonId: string | null; level: string | null; upcoming: SessionRow[]; classId: string | null; ai: { mode: string; available: boolean }; onSaved: () => void;
 }) {
   const lesson = useLoad(() => (lessonId ? api<Lesson>(`/lessons/${lessonId}`) : Promise.resolve(null)), [lessonId]);
   const existing = lesson.data;
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [free, setFree] = useState({ topic: '', goal: topic?.objective ?? '' });
+  const [free, setFree] = useState({ topic: about ?? '', goal: topic?.objective ?? '' });
   const [open, setOpen] = useState(-1);
   const [busy, setBusy] = useState<'ai' | 'save' | null>(null);
   const [tip, setTip] = useState<string | null>(null);
   const [prev, setPrev] = useState<{ draft: Draft; minutes: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [ask, setAsk] = useState('');
   const [doneFor, setDoneFor] = useState<string | null>(null);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -146,18 +153,33 @@ function PlanClass({ storeKey, topic, lessonId, level, upcoming, classId, ai, on
   const [length, setLength] = useState(() => (session && classMinutes(session)) || (upcoming[0] && classMinutes(upcoming[0])) || 60);
   const ready = !lessonId || !!existing || !!lesson.error;
 
+  // Without a class on the calendar, a class is as long as its plan.
+  const fit = (d: Draft) => { if (!session || !classMinutes(session)) setLength(Math.max(20, d.plan.steps.reduce((a, s) => a + s.minutes, 0))); };
   useEffect(() => {
     if (!ready) return;
     const kept = store.read(storeKey);
-    if (kept && (kept.lessonId ? kept.lessonId === existing?.id && kept.revision === existing.revision : true)) { setDraft(kept); setFree({ topic: kept.topic, goal: kept.goal }); setTip('Your unsaved changes are still here.'); return; }
-    if (existing && isFiveSteps(existing.activities)) { const x = fromLesson(existing); setDraft(x); setFree({ topic: x.topic, goal: x.goal }); }
+    if (kept && (!about || kept.topic === about) && (kept.lessonId ? kept.lessonId === existing?.id && kept.revision === existing.revision : true)) { setDraft(kept); fit(kept); setFree({ topic: kept.topic, goal: kept.goal }); setTip('Your unsaved changes are still here.'); return; }
+    if (existing && isFiveSteps(existing.activities)) { const x = fromLesson(existing); setDraft(x); fit(x); setFree({ topic: x.topic, goal: x.goal }); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, existing]);
+  // Opening the page brings a finished proposal; a class that already has a plan only changes if the teacher asked.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!ready || opened.current || !title || !ai.available) return;
+    const kept = store.read(storeKey), has = !!existing;
+    if (has && !draft) return;
+    opened.current = true;
+    const a = takeAuto();
+    if (!a || locked || (has || kept ? !a.request : false)) return;
+    void askAi(a.request);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, draft]);
 
   const change = (d: Draft) => { const n = { ...d, saved: false }; setDraft(n); store.write(storeKey, n); setDoneFor(null); };
   const setStep = (i: number, s: Partial<Step>) => draft && change({ ...draft, plan: { ...draft.plan, steps: draft.plan.steps.map((x, j) => (j === i ? { ...x, ...s } : x)) } });
   const title = topic?.title ?? (free.topic.trim() || draft?.topic || '');
   const goal = free.goal.trim();
+  const locked = !!existing && existing.canEdit === false;
   const start = (plan: PlanBody, origin: string | null) => change({ plan, origin, lessonId: draft?.lessonId ?? null, revision: draft?.revision ?? null, topic: title, goal, saved: false });
 
   const askAi = async (request: string | null) => {
@@ -167,7 +189,6 @@ function PlanClass({ storeKey, topic, lessonId, level, upcoming, classId, ai, on
     try {
       const r = await api<PlanReply>('/ai/class-plan', { body: { topic: title, goal: goal || null, level, totalMinutes: length, request, current: draft?.plan.steps.every((s) => s.title.trim()) ? draft.plan : null } });
       if (!alive.current) return;
-      setAsk('');
       if (r.plan) { if (draft) setPrev({ draft, minutes: length }); start(r.plan, r.origin); setLength(r.totalMinutes); }
       setTip(r.reply);
     } catch (e) { if (alive.current) setErr((e as Error).message); } finally { if (alive.current) setBusy(null); }
@@ -207,41 +228,41 @@ function PlanClass({ storeKey, topic, lessonId, level, upcoming, classId, ai, on
 
   if (!ready) return <Loading />;
   const total = draft?.plan.steps.reduce((a, s) => a + s.minutes, 0) ?? 0;
-  const diff = length - total;
+  const over = total - length;
   const other = existing && !isFiveSteps(existing.activities) ? existing : null;
-  const locked = !!existing && existing.canEdit === false;
+  const replaces = !!session?.lessonId && session.lessonId !== draft?.lessonId;
+  const goalText = goal || topic?.objective || '';
 
   return (
     <>
-      {topic?.objective ? <div className="goal"><p className="muted">By the end, your students can</p><h2>{free.goal || topic.objective}</h2></div> : (
-        <div className="stack goal">
-          {!topic && <label className="field">What is the class about?<input value={free.topic} maxLength={200} disabled={!!draft?.lessonId} onChange={(e) => setFree({ ...free, topic: e.target.value })} /></label>}
-          <label className="field">By the end, your students can<textarea rows={2} maxLength={500} value={free.goal} onChange={(e) => { setFree({ ...free, goal: e.target.value }); if (draft) change({ ...draft, goal: e.target.value }); }} /></label>
+      <p className="muted plan-when">{heading}</p>
+      {goalText && (draft || topic) ? <h1 className="plan-goal"><span>Your students will</span> {goalText.replace(/^(to|can|will)\s+/i, '').replace(/^[A-Z](?=[a-z])/, (x) => x.toLowerCase())}</h1> : <h1 className="plan-goal">{title || 'What is the class about?'}</h1>}
+      {!topic && !draft && (
+        <div className="stack">
+          <label className="field">Topic<input value={free.topic} maxLength={200} onChange={(e) => setFree({ ...free, topic: e.target.value })} /></label>
+          <label className="field">What will students be able to do? (optional)<textarea rows={2} maxLength={500} value={free.goal} onChange={(e) => setFree({ ...free, goal: e.target.value })} /></label>
         </div>
       )}
 
       <div ref={said}><ErrorNote msg={err ?? lesson.error} />
-      {tip && <div className="notice mark" role="status"><p>{tip}</p>{prev && <div className="row"><button className="btn" onClick={() => { setPrev(null); setTip(null); }}>Keep it</button><button className="btn" onClick={() => { if (prev.draft.saved) { setDraft(prev.draft); store.write(storeKey, null); } else change(prev.draft); setLength(prev.minutes); setPrev(null); setTip(null); }}>Undo</button></div>}</div>}</div>
+        {busy === 'ai' ? <div className="theirs" role="status"><Treo /><p>{draft ? 'Changing your class…' : 'Making your class…'}</p></div>
+          : tip && <div className="theirs" role="status"><Treo /><div><p>{tip.replace(/^Simulated AI: (.)/, (_, x: string) => x.toUpperCase())}</p>{prev && <button className="btn quiet" onClick={() => { if (prev.draft.saved) { setDraft(prev.draft); store.write(storeKey, null); } else change(prev.draft); setLength(prev.minutes); setPrev(null); setTip(null); }}>Undo</button>}</div></div>}
+      </div>
 
-      {!draft ? (
+      {!draft ? busy !== 'ai' && (
         <section className="stack">
           {other && <div className="sheet stack"><p style={{ margin: 0 }}>You already have a lesson for this topic: <strong>{other.title}</strong>.</p><Link className="btn" to={`/lessons/${other.id}`}>Open that lesson</Link></div>}
-          {ai.available && <button className="btn primary wide" disabled={busy === 'ai'} onClick={() => askAi(null)}>{busy === 'ai' ? 'Planning your class…' : 'Plan this class for me'}</button>}
-          <button className={`btn wide ${ai.available ? '' : 'primary'}`} disabled={busy === 'ai'} onClick={() => { if (!title) setErr('Write what the class is about first.'); else { setErr(null); start(blank(), null); setOpen(0); } }}>Write it myself</button>
-          <LengthField length={length} onChange={setLength} />
-          <p className="muted small">Every class has the same five steps: {CLASS_STEPS.join(', ')}. You always know what comes next.</p>
+          {ai.available && <button className="btn primary wide" onClick={() => askAi(null)}>Make the class for me</button>}
+          <button className={`btn wide ${ai.available ? '' : 'primary'}`} onClick={() => { if (!title) setErr('Write what the class is about first.'); else { setErr(null); start(blank(), null); setOpen(0); } }}>Write it myself</button>
         </section>
       ) : (
         <>
-          <label className="field">How you’ll know they reached it<textarea rows={2} maxLength={500} disabled={locked} value={draft.plan.goalCheck} onChange={(e) => change({ ...draft, plan: { ...draft.plan, goalCheck: e.target.value } })} /></label>
-          <div className="row plan-head"><h2>Your class in 5 steps</h2><AiPill origin={draft.origin} /></div>
           <ol className="plan-steps">
             {draft.plan.steps.map((s, i) => (
               <li key={CLASS_STEPS[i]}>
                 <button className="plan-step" aria-expanded={open === i} onClick={() => setOpen(open === i ? -1 : i)}>
-                  <span className="plan-min"><b>{s.minutes}</b> min</span>
                   <span><span className="plan-name">{CLASS_STEPS[i]}</span>{s.title || <span className="muted">Choose an activity</span>}</span>
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                  <span className="plan-min">{s.minutes} min</span>
                 </button>
                 {open === i && (locked ? <p className="plan-more">{s.instructions}</p> : (
                   <div className="plan-more stack">
@@ -254,30 +275,41 @@ function PlanClass({ storeKey, topic, lessonId, level, upcoming, classId, ai, on
               </li>
             ))}
           </ol>
-          <p className="small muted">{total} min planned{diff > 0 ? `, ${diff} free` : diff < 0 ? `, ${-diff} too many` : ', the whole class'}.</p>
-          <LengthField length={length} onChange={setLength} />
+          {over > 0 && <p className="plan-over" role="status">This is {over} min longer than your class.</p>}
 
           {!locked && ai.available && (
-            <form className="stack" onSubmit={(e) => { e.preventDefault(); if (ask.trim()) void askAi(ask.trim()); }}>
-              <label className="field">Change something<span className="hint">Say it as you would to a colleague, in English or Spanish.</span><textarea rows={2} maxLength={1000} value={ask} onChange={(e) => setAsk(e.target.value)} /></label>
-              <button className="btn" disabled={!!busy || !ask.trim()}>{busy === 'ai' ? 'Changing your class…' : 'Change my class'}</button>
+            <div className="stack plan-change">
+              {left && !draft.plan.steps[0]!.instructions.includes(left) && <button className="btn left" disabled={!!busy} onClick={() => askAi(`Start with what we left in the last class: ${left}`.slice(0, 1000))}><span>Start with what you left last time<small>{left}</small></span></button>}
               <div className="chips">{QUICK.map((q) => <button key={q} type="button" className="btn" disabled={!!busy} onClick={() => askAi(q)}>{q}</button>)}</div>
-            </form>
+              <AskField label="Change something" placeholder="Or tell me what to change" busy={!!busy} onAsk={(t) => void askAi(t)} />
+              <AiPill origin={draft.origin} />
+            </div>
           )}
 
           {locked ? <p className="muted">This lesson belongs to {existing?.ownerName}. You can read it here.</p> : (
             <section className="stack plan-save">
-              {upcoming.length > 0 && <label className="field">Use it in<select value={target} onChange={(e) => { setTarget(e.target.value); setDoneFor(null); const s = upcoming.find((x) => x.id === e.target.value); const m = s && classMinutes(s); if (m) setLength(m); }}>
-                {upcoming.map((s) => <option key={s.id} value={s.id}>{slot(s)}{s.lessonId && s.lessonId !== draft.lessonId ? ' (replaces its lesson)' : ''}</option>)}
-                <option value="">No class yet, just save it</option>
-              </select></label>}
               {doneFor !== null
-                ? <div className="notice info" role="status"><p><strong>{doneFor ? `Ready for ${doneFor}.` : 'Saved in your lessons.'}</strong></p><div className="row" style={{ marginTop: 10 }}><Link className="btn" to="/today">Go to home</Link>{draft.lessonId && <Link className="btn" to={`/lessons/${draft.lessonId}`}>Add exercises</Link>}</div></div>
-                : <button className="btn primary wide" disabled={!!busy} onClick={async () => { if (await save()) onSaved(); }}>{busy === 'save' ? 'Saving…' : session ? 'Save for this class' : 'Save lesson'}</button>}
+                ? <><p className="saved" role="status"><strong>{doneFor ? `Ready for ${doneFor}.` : 'Saved in your lessons.'}</strong></p><Link className="btn primary wide" to="/today">Home</Link>{draft.lessonId && <Link className="btn quiet wide" to={`/lessons/${draft.lessonId}`}>Add exercises</Link>}</>
+                : <>{replaces && <p className="small muted" style={{ margin: 0 }}>This replaces the lesson that class has now.</p>}<button className="btn primary wide" disabled={!!busy} onClick={async () => { if (await save()) onSaved(); }}>{busy === 'save' ? 'Saving…' : session ? `Use it on ${slot(session)}` : 'Save this class'}</button></>}
             </section>
           )}
         </>
       )}
+
+      <details className="plan-options">
+        <summary>More options</summary>
+        <div className="stack">
+          {picker}
+          {upcoming.length > 0 && !locked && <label className="field">Use it in<select value={target} onChange={(e) => { setTarget(e.target.value); setDoneFor(null); const s = upcoming.find((x) => x.id === e.target.value); const m = s && classMinutes(s); if (m) setLength(m); }}>
+            {upcoming.map((s) => <option key={s.id} value={s.id}>{slot(s)}</option>)}
+            <option value="">No class yet, just save it</option>
+          </select></label>}
+          <LengthField length={length} onChange={setLength} />
+          {draft && !locked && <label className="field">Your students will<textarea rows={2} maxLength={500} value={free.goal} placeholder={topic?.objective ?? ''} onChange={(e) => { setFree({ ...free, goal: e.target.value }); change({ ...draft, goal: e.target.value }); }} /></label>}
+          {draft && <label className="field">How you’ll know they got it<textarea rows={2} maxLength={500} disabled={locked} value={draft.plan.goalCheck} onChange={(e) => change({ ...draft, plan: { ...draft.plan, goalCheck: e.target.value } })} /></label>}
+          <Link to="/prepare">Your lessons and material</Link>
+        </div>
+      </details>
     </>
   );
 }

@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, fmtDate } from '../api';
 import { ErrorNote, Loading, StatusPill } from '../components/ui';
-import { useLoad, useSession } from '../session';
+import { useLoad, useMobile, useSession } from '../session';
+import { StudentGlance } from '../components/StudentGlance';
 import { AssessmentList, SKILLS, type Assessment } from '../components/Assessments';
 
-interface Profile {
+export interface Profile {
   student: { id: string; displayName: string; email: string };
   groups: { id: string; name: string; level: string | null }[];
   attendance: { sessionId: string; scheduledOn: string; topic: string | null; groupName: string; status: string | null }[];
@@ -27,17 +28,20 @@ export function StudentProfile() {
   const [note, setNote] = useState('');
   const assessments = useLoad(() => api<Assessment[]>(`/assessments?studentId=${id}`), [id]);
   const [adding, setAdding] = useState(false);
+  const mobile = useMobile();
+  const [all, setAll] = useState(false);
   const [af, setAf] = useState<{ kind: string; takenOn: string; instrument: string; cefr: string; strengths: string; nextSteps: string; shared: boolean; scores: Record<string, { score: string; max: string }> }>({ kind: 'checkpoint', takenOn: new Date().toISOString().slice(0, 10), instrument: '', cefr: '', strengths: '', nextSteps: '', shared: true, scores: {} });
   const [err, setErr] = useState<string | null>(null);
   if (error) return <ErrorNote msg={error} />;
   if (!data) return <Loading />;
+  if (mobile && !all) return <StudentGlance p={data} onAll={() => { setAll(true); window.scrollTo(0, 0); }} onChange={reload} />;
   const taken = data.attendance.filter((a) => a.status);
   const attended = taken.filter((a) => a.status === 'present' || a.status === 'late').length;
   const show = (r: Profile['recent'][number]) => r.type === 'single_choice' ? r.options?.[r.answer as number] : r.type === 'true_false' ? (r.answer ? 'True' : 'False') : Array.isArray(r.answer) ? r.answer.join(', ') : String(r.answer);
 
   return (
     <>
-      <Link className="back" to="/today">Back to Today</Link>
+      {mobile ? <button className="btn quiet" onClick={() => { setAll(false); window.scrollTo(0, 0); }}>Show less</button> : <Link className="back" to="/today">Back to Today</Link>}
       <div className="page-head"><div><h1>{data.student.displayName}</h1><p className="muted">{data.groups.map((g) => g.name).join(', ')}</p></div></div>
       <div className="today-grid">
         <section className="sheet stack">

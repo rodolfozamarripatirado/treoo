@@ -1,22 +1,22 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { useMobile, useSession } from '../session';
 import { Dialog, Logo } from './ui';
 
 const NAV = {
-  teacher: [['/today', 'Today'], ['/prepare', 'Prepare'], ['/classes', 'Classes'], ['/groups', 'Groups'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress']],
+  teacher: [['/today', 'Today'], ['/prepare', 'Prepare'], ['/classes', 'Classes'], ['/groups', 'Groups'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress'], ['/feedback', 'My feedback']],
   admin: [['/today', 'Today'], ['/groups', 'Groups'], ['/people', 'People'], ['/prepare', 'Lessons'], ['/classes', 'Classes'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress'], ['/academy', 'Academy']],
   student: [['/me', 'My classes'], ['/me/tasks', 'Tasks'], ['/me/practice', 'Practice'], ['/me/vocab', 'Vocabulary'], ['/me/calendar', 'Calendar'], ['/me/progress', 'My progress']],
 } as const;
 
-/** On a phone the teacher sees the stages of their work; everything else is in the menu. */
+/** On a phone the teacher works from the start page, so there is no bar; everything else is in the menu. */
 const PHONE_NAV: Record<keyof typeof NAV, readonly (readonly [string, string])[]> = {
-  teacher: [['/today', 'Home'], ['/plan', 'Prepare'], ['/classes', 'Teach'], ['/mark', 'Mark'], ['/students', 'Students']],
+  teacher: [],
   admin: NAV.admin.slice(0, 4),
   student: NAV.student,
 };
 const MENU: Record<keyof typeof NAV, readonly (readonly [string, string])[]> = {
-  teacher: [['/prepare', 'Lessons and material'], ['/groups', 'Groups'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress']],
+  teacher: [['/classes', 'Classes'], ['/prepare', 'Lessons and material'], ['/groups', 'Groups'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress'], ['/feedback', 'My feedback']],
   admin: NAV.admin.slice(4),
   student: [],
 };
@@ -44,7 +44,7 @@ export function Shell() {
   useEffect(() => { if (navType === 'PUSH') window.scrollTo(0, 0); }, [pathname, navType]);
   return (
     <div className={`shell shell-${role}`}>
-      <header className="topbar-mobile"><span className="row"><Logo size={24} /><strong>Treoo</strong></span><button className="menu-btn" onClick={() => setMenu(true)}>Menu</button></header>
+      <header className="topbar-mobile">{role === 'teacher' && pathname !== '/today' ? <Link className="home-link" to="/today"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Home</Link> : <span className="row"><Logo size={24} /><strong>Treoo</strong></span>}<button className="menu-btn" onClick={() => setMenu(true)}>Menu</button></header>
       <Dialog open={menu} onClose={() => setMenu(false)} label="Menu">
         <div className="menu">
           <div className="row" style={{ justifyContent: 'space-between' }}><strong>{me?.user.displayName}</strong><button className="btn quiet" onClick={() => setMenu(false)}>Close</button></div>
