@@ -73,10 +73,10 @@ export function Capture() {
   const generate = () => run('Writing a proposal', async () => {
     if (!review.trim()) throw new Error('Add or review the text first — the proposal is based only on it.');
     if (review !== (material.data?.extractedText ?? '')) await saveReview();
-    const r = await api<{ draft: unknown; origin: string; model: string }>('/ai/draft', {
+    const r = await api<{ draft: unknown; origin: string; model: string; checked: boolean }>('/ai/draft', {
       body: { materialId, level: plan.level || null, topic: plan.topic || null, totalMinutes: Number(plan.totalMinutes) || null, preferences: plan.preferences || null },
     });
-    nav('/lessons/new', { state: { draft: r.draft, origin: r.origin, model: r.model, materialId } });
+    nav('/lessons/new', { state: { draft: r.draft, origin: r.origin, model: r.model, checked: r.checked, materialId } });
   });
 
   const manual = () => run('Saving', async () => {

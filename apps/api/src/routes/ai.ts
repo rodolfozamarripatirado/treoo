@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
+import { keepCorrect } from '../ai/answer-check.js';
 import { AiUnavailableError } from '../ai/adapter.js';
 import { ClassPlanSchema } from '../ai/class-plan.js';
 import { ctx } from '../auth/context.js';
@@ -62,7 +63,20 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
     if (!text) throw badRequest('Add or review the source text first.');
     try {
       const people = await hiderFor(db, c);
-      return people.show(await ai.draftLesson({ sourceText: text, level: body.level, topic, totalMinutes: body.totalMinutes ?? null, preferences: body.preferences && people.hide(body.preferences) }));
+      const made = await ai.draftLesson({ sourceText: text, level: body.level, topic, totalMinutes: body.totalMinutes ?? null, preferences: body.preferences && people.hide(body.preferences) });
+      let checked = true;
+      try {
+        made.draft.exercises = await keepCorrect(ai, made.draft.exercises, (x) => (
+          x.type === 'single_choice' && typeof x.correctAnswer === 'number' ? { type: x.type, prompt: x.prompt, options: x.options ?? [], answer: x.correctAnswer }
+            : x.type === 'true_false' && typeof x.correctAnswer === 'boolean' ? { type: x.type, prompt: x.prompt, answer: x.correctAnswer }
+            : x.type === 'short_answer' && typeof x.correctAnswer === 'string' && x.correctAnswer.trim() ? { type: x.type, prompt: x.prompt, modelAnswer: x.correctAnswer } : null
+        ), (x) => x, text);
+      } catch (e) {
+        // The class itself is still useful; the teacher is told to read the answers with care.
+        if (!(e instanceof AiUnavailableError)) throw e;
+        checked = false;
+      }
+      return { ...people.show(made), checked };
     } catch (e) {
       if (e instanceof AiUnavailableError) throw new HttpError(503, 'ai_unavailable', `${e.message} You can still build the lesson manually.`);
       throw e;

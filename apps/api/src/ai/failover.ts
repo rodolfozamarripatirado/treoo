@@ -39,11 +39,15 @@ function retryAfter(res: Response): number | undefined {
   return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
 }
 
+/** Working with one provider is a choice, not a mistake. */
+export const NO_BACKUP = 'No backup AI. The main one works alone.';
+
 function readSlot(env: Env, name: Slot['name'], fetchImpl: typeof fetch): Slot | { name: Slot['name']; problem: string } {
   const p = name === 'main' ? 'AI_PRIMARY' : 'AI_BACKUP';
   const v = (k: string) => (env as unknown as Record<string, string | undefined>)[`${p}_${k}`];
   const provider = v('PROVIDER')?.toLowerCase(), key = v('API_KEY'), model = v('MODEL');
   const bad = (problem: string) => ({ name, problem });
+  if (name === 'backup' && !provider && !key && !model) return { name, problem: NO_BACKUP };
   if (!provider) return bad(`${p}_PROVIDER is not set.`);
   const preset = Object.hasOwn(PROVIDERS, provider) ? PROVIDERS[provider]! : null;
   if (!preset) return bad(`${p}_PROVIDER must be one of: ${Object.keys(PROVIDERS).join(', ')}.`);
@@ -136,7 +140,7 @@ const MAX_REST_MS = 600_000;
 export function createFailoverAdapter(env: Env, { fetchImpl = fetch, log = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }: Options = {}): AiAdapter {
   const all = apiSlots(env, fetchImpl);
   const slots = all.filter((s): s is Slot => 'adapter' in s);
-  const problems = all.flatMap((s) => ('problem' in s ? [`${s.name === 'main' ? 'Main AI' : 'Backup AI'}: ${s.problem}`] : []));
+  const problems = all.flatMap((s) => ('problem' in s && s.problem !== NO_BACKUP ? [`${s.name === 'main' ? 'Main AI' : 'Backup AI'}: ${s.problem}`] : []));
 
   const run = async <R>(task: string, fn: (a: AiAdapter) => Promise<R>, usable: (r: R) => boolean = () => true): Promise<R> => {
     const attempt = async (list: Slot[]): Promise<{ done: true; value: R } | { done: false; failed: { slot: Slot; kind: Kind; wait?: number }[] }> => {
@@ -166,7 +170,9 @@ export function createFailoverAdapter(env: Env, { fetchImpl = fetch, log = () =>
     const first = await attempt([...slots].sort((a, b) => Number(a.restUntil > now) - Number(b.restUntil > now)));
     if (first.done) return first.value;
     // Both failed. A short hiccup deserves one more try; a spent limit, a bad key or a slow service does not.
-    const hiccup = first.failed.filter((f) => (f.kind === 'down' || f.kind === 'limit') && (f.wait ?? (f.kind === 'down' ? 0 : Infinity)) <= 3000);
+    // With one provider there is nobody else to ask, so an unusable answer or a busy moment gets a second try too.
+    const alone = slots.length === 1;
+    const hiccup = first.failed.filter((f) => (alone && (f.kind === 'bad_answer' || (f.kind === 'limit' && f.wait === undefined))) || (f.kind === 'down' || f.kind === 'limit') && (f.wait ?? (f.kind === 'down' ? 0 : Infinity)) <= 3000);
     let failed = first.failed;
     if (hiccup.length) {
       await sleep(Math.max(700, ...hiccup.map((f) => f.wait ?? 0)) + Math.random() * 300);

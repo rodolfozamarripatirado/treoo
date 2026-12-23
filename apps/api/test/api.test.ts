@@ -6,6 +6,7 @@ import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AiUnavailableError } from '../src/ai/errors.js';
 import { createManualAdapter, createMockAdapter } from '../src/ai/adapter.js';
 import { buildApp } from '../src/app.js';
 import { createDb } from '../src/db/client.js';
@@ -260,6 +261,29 @@ describe('materials and AI assistance', () => {
     const up = multipart('evil.png', Buffer.from('<script>alert(1)</script>'), 'Not an image');
     const res = await app.inject({ method: 'POST', url: '/api/materials', payload: up.payload, headers: { ...up.headers, ...ana } });
     expect(res.statusCode).toBe(415);
+  });
+
+  it('checks the exercises of a proposed lesson', async () => {
+    const ana = await login('ana@northbridge.demo');
+    // Exercises inside a proposed lesson get a second look; without it the lesson still arrives.
+    const mock = createMockAdapter();
+    let sees: 'one wrong' | 'nothing' = 'one wrong';
+    const strict = await buildApp({ env, db, ai: { ...mock, runTask: async (t) => {
+      if (sees === 'nothing') throw new AiUnavailableError('down');
+      expect(t.prompt).toContain('Reading about Rome');
+      const r = await mock.runTask(t);
+      (r.result as unknown as { checks: { right: number[] }[] }).checks[0]!.right = [0, 1];
+      return r;
+    } } });
+    const drafted = async () => (await strict.inject({ method: 'POST', url: '/api/ai/draft', payload: { sourceText: 'Reading about Rome' }, ...as(ana) })).json();
+    const one = await drafted();
+    expect(one.checked).toBe(true);
+    expect(one.draft.exercises.map((e: { type: string }) => e.type)).toEqual(['true_false', 'short_answer']);
+    sees = 'nothing';
+    const none = await drafted();
+    expect(none.checked).toBe(false);
+    expect(none.draft.exercises).toHaveLength(3);
+    await strict.close();
   });
 
   it('keeps the manual route working when AI is off', async () => {
