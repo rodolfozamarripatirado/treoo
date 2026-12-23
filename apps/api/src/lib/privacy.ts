@@ -32,7 +32,7 @@ function marks(tag: string): { mark: (original: string) => string; show: Hider['
   };
 }
 
-const CONTACT = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+|https?:\/\/[^\s"'<>\\)]+|(?<![\w.])\+\d(?:[\s().-]?\d){7,14}(?!\w)|(?<![\w.,-])(?:\d{9,15}|\d{2,5}(?:[ .-]\d{3,4}){2,3}|\d{5} \d{6})(?![\w-])/g;
+const CONTACT = /(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+|https?:\/\/[^\s"'<>\\)]+|(?<![\w.])\+\d(?:[\s().-]?\d){7,14}(?!\w)|(?<![\w.,-])(?:\d{9,15}|\d{2,5}(?:[ .-]\d{3,4}){2,3}|\d{5} \d{6})(?![\w-])/g;
 
 export function hideContacts(): Hider {
   const c = marks('Contact');
