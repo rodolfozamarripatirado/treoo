@@ -1,3 +1,5 @@
+import { sql } from 'drizzle-orm';
+import type { Db } from '../db/client.js';
 import { badRequest } from './errors.js';
 
 /** Code of the trial school an address belongs to: "ana@<code>.try" or "maria@gmail.com.<code>.try". */
@@ -15,4 +17,12 @@ export function accountEmail(adminEmail: string, email: string): string {
   if (own && named === own) return email;
   if (/\.try$/i.test(email)) throw badRequest('That email cannot be used here.');
   return own ? `${email}.${own}.try` : email;
+}
+
+/** Whether another school knows this account too. Then only its owner may change it, not an administrator. */
+export async function usedElsewhere(db: Pick<Db, 'execute'>, userId: string, academyId: string): Promise<boolean> {
+  const r = await db.execute<{ used: boolean }>(sql`select
+    exists (select 1 from treoo.membership where user_id = ${userId} and academy_id <> ${academyId})
+    or exists (select 1 from treoo.former_member where user_id = ${userId} and academy_id <> ${academyId}) as used`);
+  return r.rows[0]!.used;
 }
