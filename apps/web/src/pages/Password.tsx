@@ -37,7 +37,7 @@ export function Password() {
             {field('current', 'Password you use now', 'current-password')}
             {field('next', 'New password', 'new-password', 'At least 10 characters.')}
             {field('again', 'New password again', 'new-password')}
-            <label className="row"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />Show passwords</label>
+            <button type="button" className="btn quiet" style={{ justifySelf: 'start' }} aria-pressed={show} onClick={() => setShow(!show)}>{show ? 'Hide passwords' : 'Show passwords'}</button>
             <ErrorNote msg={err} />
             <button className="btn primary wide" disabled={busy || !v.current || !v.next || !v.again}>{busy ? 'Saving…' : 'Change password'}</button>
           </form>
