@@ -169,6 +169,10 @@ dialog::backdrop { background: rgba(27,35,64,.45); }
 .rail .trial .btn { text-decoration: none; border: 1px solid #b9c3ee; border-radius: 10px; background: #fff; font-size: .82rem; }
 .rail .trial .btn[aria-pressed="true"] { background: #2346d8; }
 .trial-sides { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.rail .trial { grid-template-columns: minmax(0, 1fr); padding: 10px; }
+.rail .trial-sides { grid-template-columns: minmax(0, 1fr); }
+.rail .trial .btn { min-height: 38px; }
+@media (min-width: 861px) { .rail { overflow-y: auto; } }
 .trial .btn { min-height: 44px; padding-inline: 6px; white-space: normal; color: var(--ink); }
 .trial .btn[aria-pressed="true"] { background: #2346d8; border-color: #2346d8; color: #fff; opacity: 1; }
 .send-practice { border: 1px solid var(--rule); border-radius: 22px; padding: 14px; display: grid; gap: 10px; }

@@ -33,7 +33,7 @@ export const peopleRoutes: FastifyPluginAsync = async (app) => {
     const result = await db.transaction(async (tx) => {
       let [user] = await tx.select().from(appUser).where(sql`lower(${appUser.email}) = lower(${email})`);
       if (!user) {
-        if (!body.password) throw conflict('Set an initial password for this new account.');
+        if (!body.password) throw conflict('Set a first password for this new account.');
         [user] = await tx.insert(appUser).values({ email, displayName: body.displayName, passwordHash: await hashPassword(body.password) }).returning();
       }
       const inserted = await tx.insert(membership).values({ academyId: c.academyId, userId: user!.id, role: body.role }).onConflictDoNothing().returning();
