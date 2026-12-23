@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { alsoRight, hasClue, keepCorrect } from '../ai/answer-check.js';
+import { alsoRight, hasClue, keepCorrect, showAllWords } from '../ai/answer-check.js';
 import { AiLimitError } from '../ai/errors.js';
 import { AiUnavailableError, PracticeSummarySchema, type PracticeItemDraft, type PracticeSummary } from '../ai/adapter.js';
 import { ctx, type Ctx } from '../auth/context.js';
@@ -62,10 +62,11 @@ function toGenerated(raw: PracticeItemDraft, stage: Stage, position: number, top
     return { ...base, type: 'single_choice', options, correctAnswer: idx, modelAnswer: null };
   }
   if (stage.type === 'gap_fill') {
-    const gaps = gapAnswers(prompt);
+    const shown = showAllWords(prompt);
+    const gaps = gapAnswers(shown);
     // Without the base word on screen several answers fit, and right ones would be marked wrong.
     if (!gaps.length || gaps.some((g) => !g.length) || !hasClue(prompt)) return null;
-    return { ...base, type: 'gap_fill', options: null, correctAnswer: gaps, modelAnswer: null };
+    return { ...base, prompt: shown, type: 'gap_fill', options: null, correctAnswer: gaps, modelAnswer: null };
   }
   return { ...base, type: 'short_answer', options: null, correctAnswer: null, modelAnswer: raw.modelAnswer?.trim().slice(0, 1200) || null };
 }
@@ -81,8 +82,9 @@ function sessionView(s: typeof practiceSession.$inferSelect, answered: number) {
 function fromMistake(m: Mistake): (GeneratedRow & { sourceKey: string }) | null {
   const base = { position: 0, cefr: m.cefr, skill: m.skill, explanation: m.explanation, modelAnswer: null, sourceKey: m.key };
   if (m.type === 'gap_fill') {
-    const gaps = gapAnswers(m.prompt);
-    return gaps.length && gaps.every((g) => g.length) ? { ...base, stage: 'b1_gaps', type: 'gap_fill', prompt: m.prompt, options: null, correctAnswer: gaps } : null;
+    const prompt = showAllWords(m.prompt);
+    const gaps = gapAnswers(prompt);
+    return gaps.length && gaps.every((g) => g.length) ? { ...base, stage: 'b1_gaps', type: 'gap_fill', prompt, options: null, correctAnswer: gaps } : null;
   }
   if (m.type === 'true_false') return typeof m.correctAnswer === 'boolean' ? { ...base, stage: 'b1_choice', type: 'single_choice', prompt: `True or false? ${m.prompt}`, options: ['True', 'False'], correctAnswer: m.correctAnswer ? 0 : 1 } : null;
   return typeof m.correctAnswer === 'number' && m.options?.[m.correctAnswer] ? { ...base, stage: 'b1_choice', type: 'single_choice', prompt: m.prompt, options: m.options, correctAnswer: m.correctAnswer } : null;
@@ -145,7 +147,7 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
       const res = await ai.generatePractice({
         topic: people.hide(o.topic), stage: stage.key, cefr: stage.cefr, type: stage.type,
         // A few spare ones, because some will be repeated, have a wrong answer or lack the base word.
-        count: o.want - got + (stage.type === 'gap_fill' ? 4 : 2), difficulty: stage.difficulty, offset: o.have + got,
+        count: o.want - got + (stage.type === 'gap_fill' && o.want - got > 5 ? 4 : 2), difficulty: stage.difficulty, offset: o.have + got,
       });
       const batch = res.items.flatMap((raw) => toGenerated(raw, stage, 0, o.topic) ?? []).filter((i) => !seen.has(keyOf(i)));
       const good = await keepCorrect(ai, batch, (i) => (
@@ -391,8 +393,8 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
       const given = answer as string[];
       const wrong = gaps.flatMap((alts, i) => (gapRight(alts, given[i]) ? [] : [i]));
       let others = new Set<number>();
-      // Older exercises show no base word, so another word can be right too.
-      if (wrong.length && !hasClue(item.prompt)) {
+      // Older exercises may not show every word they expect, so another word can be right too.
+      if (wrong.length && (!hasClue(item.prompt) || showAllWords(item.prompt) !== item.prompt)) {
         try {
           const people = await hiderFor(db, c);
           others = await alsoRight(ai, people.hide(item.prompt), given.map((g) => people.hide(g)), wrong, people.hide(item.skill));

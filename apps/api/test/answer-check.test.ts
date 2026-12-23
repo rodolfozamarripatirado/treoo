@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alsoRight, hasBadComparative, hasClue, keepCorrect } from '../src/ai/answer-check.js';
+import { alsoRight, hasBadComparative, hasClue, keepCorrect, showAllWords } from '../src/ai/answer-check.js';
 import { createMockAdapter, type AiAdapter } from '../src/ai/adapter.js';
 import { createFailoverAdapter } from '../src/ai/failover.js';
 import { HomeworkSchema, type HomeworkItem } from '../src/ai/homework.js';
@@ -38,6 +38,22 @@ describe('one clear answer in each gap', () => {
   it('asks for the base word of every gap', () => {
     for (const p of ['She {{went}} to Paris last summer. (go)', 'If he {{had left}} earlier, he {{would have won}}. (leave, win)', 'I {{went}} (go) home and {{slept}} (sleep).', 'How {{much}} is it? (much / many)']) expect(hasClue(p), p).toBe(true);
     for (const p of ['She {{went}} to Paris last summer.', 'He {{left}} and {{won}}. (leave)', 'She {{went}} to Paris. (past simple)', 'It is {{faster}}. (comparative)', 'It is on {{(top)}} there.', 'No gap (go).']) expect(hasClue(p), p).toBe(false);
+  });
+
+  it('shows every word the answer needs', async () => {
+    const same = ['It is {{better|much better}}. (good)', 'It is {{much better}}. (much, good)', 'I {{have never flown}}. (never + fly)', 'I {{did not see|didn\u2019t see}} you. (not see)', 'I have {{less}} time. (little)', 'How {{much}} is it? (much / many)', 'Not only {{did she pass}} it. (she / pass)', 'She {{has never flown}}.', 'It is {{more comfortable}}. (comfortable)'];
+    for (const p of same) expect(showAllWords(p), p).toBe(p);
+    const fixed: [string, string][] = [
+      ['Our holiday was {{far better|much better}} than I expected. (good)', 'Our holiday was {{far better}} than I expected. (far + good)'],
+      ['She {{has never flown|\u2019s never flown|hasn\u2019t flown}} in a helicopter. (fly)', 'She {{has never flown|\u2019s never flown}} in a helicopter. (never + fly)'],
+      ['He {{left}} and I {{didn\u2019t see|did not see}} him. (leave, see)', 'He {{left}} and I {{didn\u2019t see|did not see}} him. (leave, not + see)'],
+      ['It is {{less expensive}} here. (expensive)', 'It is {{less expensive}} here. (less + expensive)'],
+    ];
+    for (const [from, to] of fixed) { expect(showAllWords(from)).toBe(to); expect(showAllWords(to)).toBe(to); }
+    for (const p of [...BANK.flatMap((b) => b.gaps.map(([x]) => x)), ...MOCK_B2_GAPS.map(([, x]) => x)]) expect(showAllWords(p), p).toBe(p);
+    // Also when the second look takes away the only answer that needed nothing else.
+    expect(await check(checker([[1]]), [gap('It is {{gooder|much better}}. (good)')])).toEqual([gap('It is {{much better}}. (much + good)')]);
+    expect(HomeworkSchema.parse({ items: [{ type: 'gap_fill', prompt: fixed[1]![0] }] }).items).toEqual([{ type: 'gap_fill', prompt: fixed[1]![1] }]);
   });
 
   it('leaves out proposed homework without it', () => {

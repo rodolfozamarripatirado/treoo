@@ -245,7 +245,7 @@ describe('student AI practice', () => {
       if (t.name !== 'answer_check') return mock.runTask(t);
       asked++;
       if (!up) throw new AiUnavailableError('down');
-      return { origin: 'api', result: t.schema.parse({ checks: [{ id: 0, right: t.prompt.includes('"travelled"') ? [0] : [] }] }) };
+      return { origin: 'api', result: t.schema.parse({ checks: [{ id: 0, right: t.prompt.match(/"travelled"|"better"/) ? [0] : [] }] }) };
     } };
     const live = await buildApp({ env, db, ai: second });
     const lucia = await login('lucia@northbridge.demo');
@@ -264,6 +264,8 @@ describe('student AI practice', () => {
     expect(await ask(2, `${old} (go)`, 'travelled')).toMatchObject({ score: 0 });
     expect(await ask(3, "I {{didn't see}} you. (not see)", 'did not see')).toMatchObject({ score: 1 });
     expect(asked).toBe(2);
+    // A clue that hides part of the answer is an older one too.
+    expect(await ask(5, 'It was {{far better}} than I expected. (good)', 'better')).toMatchObject({ score: 1 });
     up = false;
     expect(await ask(4, old, 'travelled')).toMatchObject({ score: 0 });
     await live.close();

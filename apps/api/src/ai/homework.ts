@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { hasClue } from './answer-check.js';
+import { hasClue, showAllWords } from './answer-check.js';
 import { placeAnswer, setsFor } from './practice-bank.js';
 import { DATA_ONLY, quoted } from './quote.js';
 import type { AiTask } from './teacher-tasks.js';
@@ -8,7 +8,7 @@ import type { AiTask } from './teacher-tasks.js';
 const Item = z.discriminatedUnion('type', [
   z.object({ type: z.literal('single_choice'), prompt: z.string().trim().min(1).max(1000), options: z.array(z.string().trim().min(1).max(300)).min(2).max(4), answer: z.number().int().min(0) })
     .refine((x) => x.answer < x.options.length),
-  z.object({ type: z.literal('gap_fill'), prompt: z.string().trim().max(1000).regex(/\{\{[^{}]{1,120}\}\}/).refine(hasClue) }),
+  z.object({ type: z.literal('gap_fill'), prompt: z.string().trim().max(1000).regex(/\{\{[^{}]{1,120}\}\}/).refine(hasClue).transform(showAllWords) }),
   z.object({ type: z.literal('short_answer'), prompt: z.string().trim().min(1).max(1000) }),
 ]);
 export type HomeworkItem = z.infer<typeof Item>;
@@ -26,7 +26,7 @@ export const homeworkTask = (r: { topic: string; level: string | null; goal: str
     quoted(`Topic: ${r.topic}. Level: ${r.level ?? 'not given'}. Goal: ${r.goal ?? 'not given'}.`),
     'Write exactly six questions on that topic at that level, easiest first, each with a single clear answer: two single_choice, three gap_fill and one short_answer.',
     'single_choice: three options; answer is the position of the right one, starting at 0.',
-    'gap_fill: one natural sentence with one gap written as {{answer}} or {{answer|other correct answer}}, and always the base word in brackets at the end, so that only one answer is possible: "She {{went}} to Paris last summer. (go)". Never leave out the base word and never write a grammar name there. Accept every correct form of it, such as {{did not see|didn\'t see}}.',
+    'gap_fill: one natural sentence with one gap written as {{answer}} or {{answer|other correct answer}}, and always the base word in brackets at the end, so that only one answer is possible: "She {{went}} to Paris last summer. (go)". When the answer needs another word, such as never, not or much, show it too: (never + fly). Never leave out the base word and never write a grammar name there. Accept every correct form of it, such as {{did not see|didn\'t see}}.',
     'short_answer: ask for two or three sentences about the student’s own life that need the language of the class.',
     'Every answer you mark as right must be fully correct standard British English, and every other option clearly wrong. Check comparatives, tenses and prepositions before you answer.',
     'Use British English. Leave options and answer as null where they do not apply. Return JSON only.',
