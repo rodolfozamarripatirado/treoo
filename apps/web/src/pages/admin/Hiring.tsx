@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api';
 import { BackgroundFields, DialogForm, count, fromBackground, toBackground } from '../../components/admin';
+import { InviteLink, wasInvited, type Invited } from '../../components/Invitations';
 import { Dialog, ErrorNote, Loading, useToast } from '../../components/ui';
 import { useLoad } from '../../session';
 
@@ -73,13 +74,15 @@ function Hire({ c, onClose }: { c: Candidate; onClose: () => void }) {
   const [hiredOn, setHiredOn] = useState(new Date().toISOString().slice(0, 10));
   const [password, setPassword] = useState('');
   const [id, setId] = useState<string | null>(null);
+  const [invited, setInvited] = useState<Invited | null>(null);
+  if (invited) return <div className="stack"><h2>{c.name} has to accept</h2><InviteLink v={invited} /><p>They move to Finished when they accept.</p><div className="row"><button className="btn" onClick={onClose}>Close</button></div></div>;
   if (id) return <div className="stack"><h2>{c.name} is on the team</h2><p>Next, agree the pay and assign a group.</p><div className="row"><Link className="btn primary" to={`/teachers/${id}`}>Open teacher card</Link></div></div>;
   return (
     <DialogForm title={`Hire ${c.name}`} action={`Hire ${c.name.split(' ')[0]}`} onClose={onClose}
-      onSubmit={async () => { setId((await api<{ teacherId: string }>(`/staff/candidates/${c.id}/hire`, { body: { hiredOn, password: password || undefined } })).teacherId); }}>
+      onSubmit={async () => { const r = await api<{ teacherId: string } | Invited>(`/staff/candidates/${c.id}/hire`, { body: { hiredOn, password: password || undefined } }); if (wasInvited(r)) setInvited(r); else setId(r.teacherId); }}>
       <p>This creates a teacher account for {c.email}.</p>
       <label className="field">First day<input type="date" required value={hiredOn} onChange={(e) => setHiredOn(e.target.value)} /></label>
-      <label className="field">First password <span className="hint">At least 10 characters. Write it down for them. Leave it empty if they already use Treoo.</span><input autoComplete="off" spellCheck={false} minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+      <label className="field">First password <span className="hint">At least 10 characters. Write it down for them. Leave it empty if they already use Treoo: they get a link to accept.</span><input autoComplete="off" spellCheck={false} minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
     </DialogForm>
   );
 }

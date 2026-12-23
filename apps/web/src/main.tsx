@@ -7,6 +7,7 @@ import './admin.css';
 import { Shell } from './components/Shell';
 import { Loading } from './components/ui';
 import { SessionProvider, useSession } from './session';
+import { Invite } from './pages/Invite';
 import { Join, Login } from './pages/Login';
 import { Prepare } from './pages/Prepare';
 import { Capture } from './pages/Capture';
@@ -57,10 +58,10 @@ function Home() {
 function App() {
   const { me, loading } = useSession();
   if (loading) return <main className="page"><Loading /></main>;
-  if (!me) return <Routes><Route path="/join/:code" element={<Join />} /><Route path="*" element={<Login />} /></Routes>;
+  if (!me) return <Routes><Route path="/join/:code" element={<Join />} /><Route path="/invite/:token" element={<Invite />} /><Route path="*" element={<Login />} /></Routes>;
   return (
     <Routes>
-      <Route path="/join/:code" element={<Join />} />
+      <Route path="/join/:code" element={<Join />} /><Route path="/invite/:token" element={<Invite />} />
       <Route path="/login" element={<Navigate to="/" replace />} />
       <Route path="/classes/:id/present" element={<Present />} />
       <Route path="/classes/:id/teach" element={<Teach />} />

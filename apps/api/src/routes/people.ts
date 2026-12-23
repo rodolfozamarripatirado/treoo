@@ -6,8 +6,9 @@ import { hashPassword } from '../auth/password.js';
 import type { Db } from '../db/client.js';
 import { academy, appUser, authSession, enrollment, formerMember, membership, studentGroup } from '../db/schema.js';
 import { readTrial } from '../db/seed-trial.js';
-import { accountEmail, usedElsewhere } from '../lib/accounts.js';
+import { accountEmail, isTrial, mustRestore, usedElsewhere } from '../lib/accounts.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
+import { invite } from '../lib/invitations.js';
 import { parse, reqText, uuidParam } from '../lib/validate.js';
 
 export const peopleRoutes: FastifyPluginAsync = async (app) => {
@@ -22,7 +23,7 @@ export const peopleRoutes: FastifyPluginAsync = async (app) => {
       .orderBy(asc(appUser.displayName));
   });
 
-  /** Admin adds a person to the academy (creates the account if the email is new). */
+  /** Admin adds a person to the academy (creates the account if the email is new). Someone who already has one is invited and must accept. */
   app.post('/', async (req, reply) => {
     const c = ctx(req, 'admin');
     const body = parse(z.object({
@@ -34,6 +35,8 @@ export const peopleRoutes: FastifyPluginAsync = async (app) => {
     const email = accountEmail(req.auth!.email, body.email);
     const result = await db.transaction(async (tx) => {
       let [user] = await tx.select().from(appUser).where(sql`lower(${appUser.email}) = lower(${email})`);
+      if (user) await mustRestore(tx, user.id, c.academyId);
+      if (user && !isTrial(email)) return { invited: true as const, email: user.email, ...await invite(tx, { academyId: c.academyId, userId: user.id, role: body.role, invitedBy: c.userId }) };
       if (!user) {
         if (!body.password) throw conflict('Set a first password for this new account.');
         [user] = await tx.insert(appUser).values({ email, displayName: body.displayName, passwordHash: await hashPassword(body.password) }).returning();
