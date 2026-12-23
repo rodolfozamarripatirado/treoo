@@ -197,7 +197,8 @@ export async function seed(db: Db, w: World = demoWorld()): Promise<boolean> {
     ]);
     // Curriculum version 1 for B1+, assigned to the B1+ group.
     const required = await tx.select({ t: s.curriculumTopic, unit: s.curriculumUnit.title }).from(s.curriculumTopic)
-      .innerJoin(s.curriculumUnit, eq(s.curriculumUnit.id, s.curriculumTopic.unitId)).where(eq(s.curriculumUnit.academyId, IDS.academyA));
+      .innerJoin(s.curriculumUnit, eq(s.curriculumUnit.id, s.curriculumTopic.unitId)).where(eq(s.curriculumUnit.academyId, IDS.academyA))
+      .orderBy(s.curriculumUnit.position, s.curriculumTopic.position);
     const [plan] = await tx.insert(s.curriculumPlan).values({ academyId: IDS.academyA, level: 'B1+', version: 1, notes: 'First published version (demo).', publishedBy: IDS.admin }).returning();
     await tx.insert(s.curriculumPlanTopic).values(required.map((r, i) => ({ planId: plan!.id, topicId: r.t.id, unitTitle: r.unit, topicTitle: r.t.title, objective: r.t.objective, position: i })));
     await tx.update(s.studentGroup).set({ planId: plan!.id }).where(eq(s.studentGroup.id, IDS.groupB1));

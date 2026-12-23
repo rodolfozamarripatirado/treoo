@@ -76,7 +76,8 @@ export async function seedStaff(db: Db, w: World = demoWorld()): Promise<boolean
       const rows = await tx.insert(s.curriculumTopic).values(ts.map(([t, objective, skill], i) => ({ academyId, unitId: u!.id, position: i, title: t, objective, skill }))).returning();
       topics[level] = [...(topics[level] ?? []), ...rows];
     }
-    topics['B1+'] = (await tx.select({ t: s.curriculumTopic }).from(s.curriculumTopic).innerJoin(s.curriculumUnit, eq(s.curriculumUnit.id, s.curriculumTopic.unitId)).where(and(eq(s.curriculumUnit.level, 'B1+'), eq(s.curriculumUnit.academyId, academyId)))).map((r) => r.t);
+    topics['B1+'] = (await tx.select({ t: s.curriculumTopic }).from(s.curriculumTopic).innerJoin(s.curriculumUnit, eq(s.curriculumUnit.id, s.curriculumTopic.unitId)).where(and(eq(s.curriculumUnit.level, 'B1+'), eq(s.curriculumUnit.academyId, academyId)))
+      .orderBy(s.curriculumUnit.position, s.curriculumTopic.position)).map((r) => r.t);
 
     let next = 0;
     for (const [gi, g] of GROUPS.entries()) {
