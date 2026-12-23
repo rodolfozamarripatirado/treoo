@@ -145,3 +145,27 @@
 .shell-student .ready > .treo { width: 104px; justify-self: center; }
 .shell-student .ready .tally { font-size: 1.2rem; } .shell-student .ready .tally b { font: 700 1.6rem var(--display); }
 .shell-student .ready .fact, .shell-student .ready .next { text-align: left; }
+
+/* ---------- Practice habit and achievements ---------- */
+.shell-student .hello .week-line { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; margin: 4px 0 -12px; color: #fff; font-weight: 700; text-decoration: none; }
+.shell-student .week-steps { display: flex; gap: 4px; }
+.shell-student .week-steps i { width: 18px; height: 10px; border-radius: 5px; background: #4f6df0; }
+.shell-student .week-steps i.on { background: var(--mark); }
+.shell-student .won { display: flex; align-items: center; gap: 14px; text-align: left; background: var(--mark); color: var(--ink); border-radius: 22px; padding: 14px 18px; }
+.shell-student .won b { display: block; font: 700 1.3rem/1.2 var(--display); }
+.shell-student .won svg { flex: none; width: 40px; }
+.shell-student .won svg, .shell-student .badges svg { fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.shell-student .habit { background: var(--tint); border-radius: 30px; padding: 18px 20px 20px; margin-bottom: 16px; }
+.shell-student .habit-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.shell-student .habit h2 { margin: 0; font-size: 1.5rem; } .shell-student .habit p { margin: 2px 0 0; }
+.shell-student .habit h3 { margin: 18px 0 10px; }
+.shell-student .habit .treo { width: 56px; }
+.shell-student .week-days, .shell-student .badges { list-style: none; margin: 0; padding: 0; display: grid; }
+.shell-student .week-days { grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 14px; max-width: 400px; }
+.shell-student .week-days li { display: grid; place-items: center; height: 38px; border-radius: 12px; background: #fff; color: var(--ink-soft); font-weight: 700; }
+.shell-student .week-days .on { background: var(--mark); color: var(--ink); }
+.shell-student .week-days .now { box-shadow: inset 0 0 0 2px var(--blue); }
+.shell-student .badges { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.shell-student .badges li { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 12px 6px; border-radius: 18px; background: #fff; text-align: center; color: var(--ink-soft); font-size: .9rem; line-height: 1.2; }
+.shell-student .badges svg { width: 34px; }
+.shell-student .badges .on { background: var(--mark); color: var(--ink); }

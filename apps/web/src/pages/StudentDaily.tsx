@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { AiPill, ErrorNote } from '../components/ui';
+import { NewAchievement } from '../components/Motivation';
 import { Treo } from '../components/Treo';
 
 interface Question {
@@ -102,6 +103,7 @@ function Result({ r, topic }: { r: NonNullable<Set['daily']>; topic: string }) {
       <Treo mood="cheer" />
       <h1>{r.right === r.total ? 'Perfect! All of them right.' : 'Done for today!'}</h1>
       <p className="tally"><b>{r.right} of {r.total}</b> right</p>
+      <NewAchievement />
       {r.fixed > 0
         ? <section className="fact"><b>{r.fixed === 1 ? '1 mistake fixed' : `${r.fixed} mistakes fixed`}</b><span>{r.fixedSkills.join(', ')}</span></section>
         : r.right > 0 && <section className="fact"><b>You practised</b><span>{topic}</span></section>}
