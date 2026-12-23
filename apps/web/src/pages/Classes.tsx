@@ -1,12 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, api, fmtDate, today, type Exercise, type Group, type Lesson } from '../api';
-import { Dialog, ErrorNote, Fold, Loading, RouteBar, StatusPill, useToast } from '../components/ui';
+import { Dialog, ErrorNote, Fold, Loading, RouteBar, useToast } from '../components/ui';
 import { ExerciseSummary, showGaps } from '../components/Exercises';
 import { useLoad, useMobile, useSession } from '../session';
 
-interface SessionRow { id: string; scheduledOn: string; startTime: string | null; endTime: string | null; cancelledReason: string | null; topic: string | null; status: 'planned' | 'delivered' | 'cancelled'; publishedAt: string | null; groupId: string; groupName: string; lessonId: string | null }
+type ClassState = 'planned' | 'to_confirm' | 'taught' | 'not_taught' | 'cancelled';
+const STATE: Record<ClassState, [string, string]> = { planned: ['Planned', ''], to_confirm: ['To confirm', 'late'], taught: ['Taught', 'present'], not_taught: ['Not taught', 'absent'], cancelled: ['Cancelled', 'absent'] };
+const StatePill = ({ state }: { state: ClassState }) => <span className={`pill ${STATE[state][1]}`}>{STATE[state][0]}</span>;
+interface SessionRow { state: ClassState; id: string; scheduledOn: string; startTime: string | null; endTime: string | null; cancelledReason: string | null; topic: string | null; status: 'planned' | 'delivered' | 'cancelled'; publishedAt: string | null; groupId: string; groupName: string; lessonId: string | null }
 interface SessionDetail {
+  state: ClassState;
   id: string; scheduledOn: string; startTime: string | null; endTime: string | null; roomId: string | null; cancelledReason: string | null;
   publishedSnapshot: { lessonRevision: number; frozenAt: string } | null;
   topic: string | null; status: 'planned' | 'delivered' | 'cancelled'; publishedAt: string | null; sharedNotes: string | null; privateNotes: string | null;
@@ -99,7 +103,7 @@ export function Classes() {
           <h2>Today and upcoming</h2>
           <SessionList use={use} rows={use ? upcoming.filter((s) => s.status === 'planned' && myGroups.some((g) => g.id === s.groupId)) : upcoming} empty="Nothing scheduled. Schedule a class above." />
           <h2 style={{ marginTop: 28 }}>Past classes</h2>
-          <SessionList rows={past} empty="No past classes yet." />
+          <SessionList rows={past} limit={15} empty="No past classes yet." />
         </>
       )}
       {guard.dialog}
@@ -107,18 +111,19 @@ export function Classes() {
   );
 }
 
-function SessionList({ rows, empty, use }: { rows: SessionRow[]; empty: string; use?: Use | null }) {
+function SessionList({ rows, empty, use, limit = Infinity }: { rows: SessionRow[]; empty: string; use?: Use | null; limit?: number }) {
   const mobile = useMobile();
   const [all, setAll] = useState(false);
-  const short = mobile && !all && rows.length > 6;
+  const most = mobile ? 5 : limit;
+  const short = !all && rows.length > most + 1;
   if (!rows.length) return <p className="muted">{empty}</p>;
   return (<>
     <ul className="list">
-      {(short ? rows.slice(0, 5) : rows).map((s) => (
+      {(short ? rows.slice(0, most) : rows).map((s) => (
         <li key={s.id}>
           <Link className="list-link" to={`/classes/${s.id}`} state={use ? { use } : undefined}>
             <strong>{fmtDate(s.scheduledOn)}{s.startTime ? ` ${timeRange(s.startTime, s.endTime)}` : ''}, {s.groupName}</strong>
-            <span className="row"><StatusPill status={s.status} />{s.publishedAt && <span className="pill published">Shared</span>}</span>
+            <span className="row"><StatePill state={s.state} />{s.publishedAt && <span className="pill published">Shared</span>}</span>
             <span className="muted small">{s.status === 'cancelled' ? `Cancelled: ${s.cancelledReason ?? ''}` : s.topic ?? 'No topic yet'}</span>
           </Link>
         </li>
@@ -177,7 +182,7 @@ export function ClassDetail() {
       <div className="page-head">
         <div><h1>{fmtDate(s.scheduledOn, { weekday: 'long', day: 'numeric', month: 'long' })}{s.startTime ? `, ${timeRange(s.startTime, s.endTime)}` : ''}</h1><p className="muted">{[s.group.name, s.topic, rooms.data?.find((r) => r.id === s.roomId)?.name].filter(Boolean).join(', ')}</p></div>
         <div className="row">
-          <StatusPill status={s.status} />
+          <StatePill state={s.state} />
           {mobile ? <>
             {s.status === 'planned' && !choosing && <Link className="btn primary" to={`/classes/${s.id}/teach`}>Start class</Link>}
             {s.status === 'planned' && !choosing && !s.lesson && me?.active?.role === 'teacher' && <Link className="btn" to={`/plan?group=${s.group.id}&class=${s.id}`}>Plan it</Link>}

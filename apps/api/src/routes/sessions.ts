@@ -2,11 +2,11 @@ import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { ctx } from '../auth/context.js';
-import { appUser, attendance, attendanceCheckIn, classSession, enrollment, exercise, studentGroup } from '../db/schema.js';
+import { appUser, attendance, attendanceCheckIn, classSession, enrollment, exercise, studentGroup, teacherAttendance } from '../db/schema.js';
 import { isTrial } from '../lib/accounts.js';
 import { getManagedGroup, isEnrolled } from '../lib/access.js';
 import { HttpError, badRequest, conflict, notFound } from '../lib/errors.js';
-import { buildSnapshot, checkRoom, findClashes, hhmm } from '../lib/schedule.js';
+import { academyTimeZone, buildSnapshot, checkRoom, findClashes, hhmm, localToday } from '../lib/schedule.js';
 import { isoDate, optText, parse, reqText, uuidParam } from '../lib/validate.js';
 import { loadLesson, readableLesson } from './lessons.js';
 
@@ -21,14 +21,22 @@ export const sessionRoutes: FastifyPluginAsync = async (app) => {
     return { c, s };
   };
 
+  /** What the lists say about a class, with the same rule as the attendance of teachers. */
+  type Record = typeof teacherAttendance.$inferSelect.status | null | undefined;
+  const stateOf = (s: { status: string; scheduledOn: string }, record: Record, today: string) =>
+    s.status === 'cancelled' ? 'cancelled' : record ? (record === 'absent' ? 'not_taught' : 'taught') : s.status === 'delivered' ? 'taught' : s.scheduledOn < today ? 'to_confirm' : 'planned';
+
   app.get('/', async (req) => {
     const c = ctx(req, 'teacher', 'admin');
     const q = parse(z.object({ groupId: z.string().uuid().optional(), from: isoDate.optional(), to: isoDate.optional() }), req.query);
-    return db.select({
+    const today = localToday(await academyTimeZone(db, c.academyId));
+    const rows = await db.select({
+      record: teacherAttendance.status,
       id: classSession.id, scheduledOn: classSession.scheduledOn, topic: classSession.topic, status: classSession.status,
       publishedAt: classSession.publishedAt, groupId: studentGroup.id, groupName: studentGroup.name, lessonId: classSession.lessonId,
       startTime: classSession.startTime, endTime: classSession.endTime, cancelledReason: classSession.cancelledReason,
     }).from(classSession).innerJoin(studentGroup, eq(studentGroup.id, classSession.groupId))
+      .leftJoin(teacherAttendance, eq(teacherAttendance.sessionId, classSession.id))
       .where(and(
         eq(classSession.academyId, c.academyId),
         c.role === 'teacher' ? eq(studentGroup.teacherId, c.userId) : undefined,
@@ -36,6 +44,7 @@ export const sessionRoutes: FastifyPluginAsync = async (app) => {
         q.from ? gte(classSession.scheduledOn, q.from) : undefined,
         q.to ? lte(classSession.scheduledOn, q.to) : undefined,
       )).orderBy(desc(classSession.scheduledOn), asc(classSession.startTime)).limit(300);
+    return rows.map(({ record, ...s }) => ({ ...s, state: stateOf(s, record, today) }));
   });
 
   const Timing = {
@@ -85,8 +94,9 @@ export const sessionRoutes: FastifyPluginAsync = async (app) => {
       .where(and(eq(enrollment.groupId, s.groupId), eq(enrollment.academyId, c.academyId))).orderBy(asc(appUser.displayName));
     const lessonView = s.lessonId ? await loadLesson(db, c.academyId, s.lessonId) : null;
     const exs = s.lessonId ? await db.select().from(exercise).where(and(eq(exercise.lessonId, s.lessonId), eq(exercise.academyId, c.academyId))) : [];
+    const [record] = await db.select({ status: teacherAttendance.status }).from(teacherAttendance).where(eq(teacherAttendance.sessionId, id));
     const { boardKey, ...rest } = s;
-    return { ...rest, hasBoard: !!boardKey, group, lesson: lessonView, roster, exercises: exs };
+    return { ...rest, state: stateOf(s, record?.status, localToday(await academyTimeZone(db, c.academyId))), hasBoard: !!boardKey, group, lesson: lessonView, roster, exercises: exs };
   });
 
   app.put('/:id', async (req) => {

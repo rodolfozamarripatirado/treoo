@@ -64,7 +64,7 @@ export const tryRoutes: FastifyPluginAsync = async (app) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`try:${b.code}`}))`);
       const [g] = await tx.select({ groupId: studentGroup.id, academyId: studentGroup.academyId }).from(studentGroup).innerJoin(appUser, eq(appUser.id, studentGroup.teacherId))
         .where(and(eq(sql`lower(${appUser.email})`, trialEmail('ana', b.code)), eq(studentGroup.level, 'B1+'))).limit(1);
-      if (!g) throw notFound('School');
+      if (!g) throw new HttpError(404, 'not_found', 'This link doesn’t work any more. Ask your teacher for a new one.');
       const [{ n }] = (await tx.select({ n: sql<number>`count(*)::int` }).from(appUser).where(sql`${appUser.email} like ${`guest%@${b.code}.try`}`)) as [{ n: number }];
       if (n >= TRIAL_GUESTS) throw conflict('This class is full. Ask the teacher to start a new one.');
       const [u] = await tx.insert(appUser).values({ email: trialEmail(`guest${n + 1}`, b.code), displayName: b.name ?? `Student ${n + 1}`, passwordHash: '!' }).returning({ id: appUser.id });

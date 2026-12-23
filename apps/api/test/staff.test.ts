@@ -151,6 +151,19 @@ it('demo history loads once and every total matches its parts', async () => {
   for (const l of pay.lines) expect(l.items.reduce((s: number, i: { amountCents: number }) => s + i.amountCents, 0)).toBe(l.totalCents);
 });
 
+describe('state of a class in the list of classes', () => {
+  it('says the same as the attendance of teachers', async () => {
+    const forgotten = await addClass('2026-03-25', { status: 'planned' }), confirmed = await addClass('2026-03-26', { status: 'planned' }), missed = await addClass('2026-03-27', { status: 'planned' });
+    await call('PUT', `/attendance/${confirmed}`, { status: 'present' });
+    await call('PUT', `/attendance/${missed}`, { status: 'absent' });
+    const get = async (url: string) => (await app.inject({ method: 'GET', url, ...olivia })).json();
+    const list = await get('/api/sessions?from=2026-03-25&to=2026-03-27') as { id: string; state: string }[];
+    expect([forgotten, confirmed, missed].map((id) => list.find((s) => s.id === id)!.state)).toEqual(['to_confirm', 'taught', 'not_taught']);
+    expect((await get(`/api/sessions/${forgotten}`)).state).toBe('to_confirm');
+    await db.execute(sql`delete from treoo.class_session where id in (${forgotten}, ${confirmed}, ${missed})`);
+  });
+});
+
 describe('changing the teacher of a group', () => {
   it('moves the classes still to be taught, never the past ones', async () => {
     const past = await addClass('2026-03-24'), next = await addClass('2099-03-24', { status: 'planned' }), off = await addClass('2099-03-25', { status: 'cancelled' }), done = await addClass('2099-03-26', { status: 'planned' });

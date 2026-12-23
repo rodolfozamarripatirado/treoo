@@ -25,7 +25,7 @@ export function AssessmentList({ items, onDelete }: { items: Assessment[]; onDel
                 <div key={k} className="skill">
                   <span className="small">{k[0]!.toUpperCase() + k.slice(1)}</span>
                   <div className="meter"><span style={{ width: `${p}%` }} /></div>
-                  <span className="small">{a.scores[k]!.score}/{a.scores[k]!.max}{b != null && p !== b ? <span className={p > b ? 'up' : 'down'}> {p > b ? '+' : ''}{p - b} vs start</span> : ''}</span>
+                  <span className="small">{a.scores[k]!.score}/{a.scores[k]!.max}{b != null && p !== b ? <span className={p > b ? 'up' : 'down'}> {p > b ? '+' : ''}{p - b}%</span> : ''}</span>
                 </div>
               );
             })}
