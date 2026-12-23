@@ -103,6 +103,7 @@ export function StudentList() {
           );
         })}</ul>
       )}
+      {rows.length > 0 && <Link className="btn quiet wide" style={{ marginTop: 14 }} to={`/report?group=${groupId}`}>School report for this group</Link>}
     </div>
   );
 }

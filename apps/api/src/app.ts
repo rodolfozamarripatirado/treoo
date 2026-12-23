@@ -22,6 +22,7 @@ import { materialRoutes } from './routes/materials.js';
 import { lessonRoutes } from './routes/lessons.js';
 import { aiRoutes } from './routes/ai.js';
 import { assistantRoutes } from './routes/assistant.js';
+import { reportRoutes } from './routes/reports.js';
 import { sessionRoutes } from './routes/sessions.js';
 import { exerciseRoutes } from './routes/exercises.js';
 import { outcomeRoutes } from './routes/outcomes.js';
@@ -107,6 +108,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   await app.register(groupRoutes, { prefix: '/api/groups' });
   await app.register(materialRoutes, { prefix: '/api/materials' });
   await app.register(libraryRoutes, { prefix: '/api/library' });
+  await app.register(reportRoutes, { prefix: '/api/reports' });
   await app.register(outcomeRoutes, { prefix: '/api/outcomes' });
   await app.register(lessonRoutes, { prefix: '/api/lessons' });
   await app.register(aiRoutes, { prefix: '/api/ai' });
