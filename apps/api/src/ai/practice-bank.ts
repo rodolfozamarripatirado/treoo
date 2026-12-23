@@ -196,7 +196,7 @@ export const BANK: readonly BankSet[] = [
     skill: 'Speculating', about: /speculat|deduc|photo|modal/,
     choice: [
       ['"She isn’t answering. She ___ busy."', 'might be', 'might to be', 'can to be', 'Use "might" and the base verb when you are not sure.'],
-      ['"That ___ be Tom. He’s in Canada this week!"', 'can’t', 'mustn’t', 'doesn’t', 'Use "can’t be" when you are sure that it is not true.'],
+      ['"That ___ be Tom. He’s in Canada this week!"', 'can’t', 'must', 'doesn’t', 'Use "can’t be" when you are sure that it is not true.'],
       ['"The lights are on, so they ___ be at home."', 'must', 'must to', 'are', 'Use "must" when you are almost sure.'],
       ['Which sentence is correct?', 'It looks like a station.', 'It looks a station.', 'It looks as a station.', 'Use "look like" before a noun.'],
     ],
@@ -265,9 +265,9 @@ export const BANK: readonly BankSet[] = [
       ['"Only then ___ what had happened."', 'did I understand', 'I understood', 'I did understand', 'After "only then", use the word order of a question.'],
     ],
     gaps: [
-      ['Rarely {{do we see|have we seen}} snow here in April. (we / see)', 'After "rarely" at the start, put the auxiliary before the subject.'],
+      ['Rarely {{do we see|have we seen|did we see}} snow here in April. (we / see)', 'After "rarely" at the start, put the auxiliary before the subject.'],
       ['Under no circumstances {{should you open}} this door. (should / you / open)', 'After "under no circumstances", put the modal before the subject.'],
-      ['Not until midnight {{did they finish}} the work. (they / finish)', 'After "not until …", use the word order of a question.'],
+      ['Not until midnight yesterday {{did they finish}} the work. (they / finish)', 'After "not until …", use the word order of a question.'],
       ['Had I {{known}} about the delay, I would have left later. (know)', '"Had I known" means "If I had known".'],
     ],
     write: ['Write two sentences about a surprising day. Start them with "Never" and "Not only".'],
