@@ -8,7 +8,7 @@ import { AiUnavailableError, createMockAdapter, type AiAdapter } from '../src/ai
 import { buildApp } from '../src/app.js';
 import { createDb } from '../src/db/client.js';
 import { runMigrations } from '../src/db/migrate.js';
-import { assignment, attempt, exercise, practiceItem, practiceSession } from '../src/db/schema.js';
+import { assignment, attempt, classSession, exercise, practiceItem, practiceSession } from '../src/db/schema.js';
 import { DEMO_PASSWORD, IDS, seed } from '../src/db/seed.js';
 import { loadEnv } from '../src/env.js';
 
@@ -61,8 +61,11 @@ describe('daily practice', () => {
   it('starts with one call about the latest class, without written answers, and is the same set all day', async () => {
     expect(await home(sam)).toMatchObject({ status: 'new', mistakes: 0, topic: 'Present Perfect' });
     // Two taps at once still make one set.
-    const [a, b] = await Promise.all([daily(sam), daily(sam)]);
-    expect(b.id).toBe(a.id);
+    const [one, two] = await Promise.all([daily(sam), daily(sam)]);
+    expect(two.id).toBe(one.id);
+    // Either of them may be answered before the last questions are written.
+    const a = await daily(sam);
+    expect(a.id).toBe(one.id);
     expect(a).toMatchObject({ topic: 'Present Perfect', status: 'active', total: 8, answered: 0, daily: null });
     expect(a.items).toHaveLength(8);
     expect(new Set(a.items.map((i) => i.type))).toEqual(new Set(['single_choice', 'gap_fill']));
@@ -116,6 +119,8 @@ describe('daily practice', () => {
   });
 
   it('works without the AI from questions already written, and says so when there are none', async () => {
+    // Nothing of Treoo's own about this topic.
+    await db.update(classSession).set({ topic: 'Zebras' });
     const none = await offline.inject({ method: 'POST', url: '/api/portal/practice/daily', ...tomas });
     expect(none.statusCode).toBe(503);
     expect(none.json().error.message).toContain('Try again');
@@ -123,6 +128,46 @@ describe('daily practice', () => {
     const s = await daily(tomas, offline);
     expect(s.items).toHaveLength(8);
     expect(s.items.some((i) => i.again)).toBe(false);
+  });
+
+  it('opens at once and writes the rest while the student answers, also when the AI stops', async () => {
+    const mock = createMockAdapter();
+    let release!: () => void, down = false, calls = 0;
+    const gate = new Promise<void>((r) => { release = r; });
+    const slow: AiAdapter = { ...mock, mode: 'api', generatePractice: async (r) => { calls++; await gate; if (down) throw new AiUnavailableError('down'); return { ...(await mock.generatePractice(r)), origin: 'api' }; } };
+    const live = await buildApp({ env, db, ai: slow });
+    const settled = async (who: Auth, id: string): Promise<S> => { for (let i = 0; i < 100; i++) { const d = (await live.inject({ url: `/api/portal/practice/${id}`, ...who })).json(); if (!d.writing) return d; await new Promise((r) => setTimeout(r, 30)); } throw new Error('still writing'); };
+    const fresh = async (who: Auth, topic: string) => {
+      await db.update(classSession).set({ topic });
+      const [me] = (await db.execute<{ id: string }>(sql`select id from treoo.app_user where email = ${who === lucia ? 'lucia@northbridge.demo' : 'tomas@northbridge.demo'}`)).rows;
+      await db.delete(attempt).where(eq(attempt.studentId, me!.id));
+      await db.delete(practiceSession).where(eq(practiceSession.studentId, me!.id));
+    };
+
+    await fresh(lucia, 'Comparatives');
+    const [a, b] = await Promise.all([daily(lucia, live), daily(lucia, live)]);
+    expect(b.id).toBe(a.id);
+    expect(a).toMatchObject({ total: 8, answered: 0, writing: true });
+    expect(a.items).toHaveLength(3);
+    expect(a.items.every((i) => i.skill === 'Comparing' && i.type === 'single_choice')).toBe(true);
+    // Answering all that is there does not end the set.
+    for (const q of a.items) expect((await reply(lucia, a, q, true)).completed).toBe(false);
+    release();
+    const full = await settled(lucia, a.id);
+    expect(full.items).toHaveLength(8);
+    expect(calls).toBe(2);
+    expect(new Set(full.items.map((i) => i.prompt + JSON.stringify((i as { options?: string[] }).options ?? ''))).size).toBe(8);
+    for (const [n, q] of full.items.slice(3).entries()) expect((await reply(lucia, full, q, true)).completed).toBe(n === 4);
+
+    // Without the AI the set is completed with Treoo's own questions.
+    down = true;
+    await fresh(tomas, 'Comparatives');
+    const own = await daily(tomas, live);
+    const rest = await settled(tomas, own.id);
+    expect(rest.items.length).toBe(rest.total);
+    expect(rest.total).toBeGreaterThan(5);
+    for (const [n, q] of rest.items.entries()) expect((await reply(tomas, rest, q, true)).completed).toBe(n === rest.total - 1);
+    await live.close();
   });
 
   it('is private to each student', async () => {

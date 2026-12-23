@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { hashToken, COOKIE_NAME, openSession } from '../auth/context.js';
 import { appUser, authSession, enrollment, membership, studentGroup } from '../db/schema.js';
@@ -8,7 +8,7 @@ import { HttpError, conflict, forbidden, notFound } from '../lib/errors.js';
 import { isValidTimeZone } from '../lib/schedule.js';
 import { optText, parse } from '../lib/validate.js';
 
-/** Stops an open installation from filling its disk with copies. */
+/** Copies in use at once. A copy nobody is signed in to does not count: it has no password, so nobody can return to it. */
 const MAX_COPIES = 500;
 const HOSTS: readonly string[] = Object.values(TRIAL_ROLES);
 const role = z.enum(['teacher', 'student', 'admin']);
@@ -32,13 +32,30 @@ export const tryRoutes: FastifyPluginAsync = async (app) => {
     return { enabled, trial: t && (HOSTS.includes(t.who) ? { host: true, code: t.code } : { host: false, code: null }) };
   });
 
+  // Copies opened by each connection today, so one person cannot use up the places of everybody.
+  let day = '';
+  const opened = new Map<string, number>();
+  const today = () => {
+    const d = new Date().toISOString().slice(0, 10);
+    if (d !== day) { day = d; opened.clear(); }
+    return opened;
+  };
+  const leaveOld = async (req: FastifyRequest) => {
+    const old = req.cookies[COOKIE_NAME];
+    if (old) await db.delete(authSession).where(eq(authSession.tokenHash, hashToken(old)));
+  };
+
   // A whole class usually shares one connection, so the limit is generous.
   app.post('/', limit(40), async (req, reply) => {
     const b = parse(z.object({ role, name: optText(40), timezone: z.string().max(60).refine(isValidTimeZone).catch('UTC') }), req.body);
-    const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(appUser).where(sql`${appUser.email} like 'olivia@%.try'`)) as [{ n: number }];
+    if ((today().get(req.ip) ?? 0) >= env.TRY_DAILY) throw new HttpError(429, 'try_daily', 'You have opened many practice schools today. Come back tomorrow, or go on with one you already have open.');
+    const [{ n }] = (await db.select({ n: sql<number>`count(distinct ${authSession.academyId})::int` }).from(authSession).innerJoin(appUser, eq(appUser.id, authSession.userId))
+      .where(sql`${appUser.email} like '%.try' and ${authSession.expiresAt} > now()`)) as [{ n: number }];
     if (n >= MAX_COPIES) throw new HttpError(503, 'try_full', 'Too many people have tried Treoo here. Ask whoever invited you to make room.');
+    today().set(req.ip, (today().get(req.ip) ?? 0) + 1);
     const t = await createTrial(db, b);
     await openSession(db, env, req, reply, t.userId, t.academyId);
+    if (readTrial(req.auth?.email)) await leaveOld(req);
     return reply.status(201).send({ ok: true });
   });
 
@@ -50,8 +67,7 @@ export const tryRoutes: FastifyPluginAsync = async (app) => {
     const u = await person(TRIAL_ROLES[b.role as TrialRole], t.code);
     if (!u) throw notFound('School');
     await openSession(db, env, req, reply, u.id, u.academyId);
-    const old = req.cookies[COOKIE_NAME];
-    if (old) await db.delete(authSession).where(eq(authSession.tokenHash, hashToken(old)));
+    await leaveOld(req);
     return { ok: true };
   });
 
