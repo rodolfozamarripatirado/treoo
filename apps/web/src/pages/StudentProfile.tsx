@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api, fmtDate } from '../api';
 import { ErrorNote, Loading, StatusPill } from '../components/ui';
 import { useLoad, useMobile, useSession } from '../session';
-import { GoalLine, StudentGlance } from '../components/StudentGlance';
+import { CatchUpLine, GoalLine, StudentGlance, useCatchUp } from '../components/StudentGlance';
 import { AssessmentList, SKILLS, type Assessment } from '../components/Assessments';
 
 export interface Profile {
@@ -29,6 +29,7 @@ export function StudentProfile() {
   const assessments = useLoad(() => api<Assessment[]>(`/assessments?studentId=${id}`), [id]);
   const [adding, setAdding] = useState(false);
   const mobile = useMobile();
+  const catchUp = useCatchUp(id!);
   const [all, setAll] = useState(false);
   const [af, setAf] = useState<{ kind: string; takenOn: string; instrument: string; cefr: string; strengths: string; nextSteps: string; shared: boolean; scores: Record<string, { score: string; max: string }> }>({ kind: 'checkpoint', takenOn: new Date().toISOString().slice(0, 10), instrument: '', cefr: '', strengths: '', nextSteps: '', shared: true, scores: {} });
   const [err, setErr] = useState<string | null>(null);
@@ -43,7 +44,7 @@ export function StudentProfile() {
     <>
       {mobile ? <button className="btn quiet" onClick={() => { setAll(false); window.scrollTo(0, 0); }}>Show less</button> : <Link className="back" to="/today">Back to Today</Link>}
       <div className="page-head"><div><h1>{data.student.displayName}</h1><p className="muted">{data.groups.map((g) => g.name).join(', ')}</p></div></div>
-      <div className="goal-wide"><GoalLine studentId={data.student.id} /></div>
+      <div className="goal-wide"><CatchUpLine groups={catchUp} studentId={data.student.id} /><GoalLine studentId={data.student.id} /></div>
       <div className="today-grid">
         <section className="sheet stack">
           <h2 style={{ margin: 0 }}>Attendance</h2>

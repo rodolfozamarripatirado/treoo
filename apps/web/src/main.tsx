@@ -23,6 +23,8 @@ import { StudentHome } from './pages/StudentHome';
 import { StudentOpinion } from './pages/StudentOpinion';
 import { Today } from './pages/Today';
 import { SheetList, SheetPage } from './pages/Library';
+import { MyCatchUp } from './components/CatchUp';
+import { CatchUpPlan } from './pages/CatchUpPlan';
 import { SchoolReport } from './pages/SchoolReport';
 import { StudentGoals } from './pages/StudentGoals';
 import { StudentProfile } from './pages/StudentProfile';
@@ -71,6 +73,8 @@ function App() {
         <Route path="/students" element={<StudentList />} />
         <Route path="/students/:id" element={<StudentProfile />} />
         <Route path="/students/:id/goals" element={<StudentGoals />} />
+        <Route path="/students/:id/catch-up" element={<CatchUpPlan />} />
+        <Route path="/me/catch-up" element={<MyCatchUp />} />
         <Route path="/report" element={<SchoolReport />} />
         <Route path="/library" element={<SheetList />} />
         <Route path="/library/:id" element={<SheetPage />} />

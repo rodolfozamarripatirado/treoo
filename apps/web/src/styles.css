@@ -463,3 +463,12 @@ label.field.inline input { width: 90px; text-align: center; }
 .report li span { color: var(--ink-soft); }
 .print-only { display: none; }
 @media print { .no-print, .topbar-mobile, .rail, .toast { display: none !important; } .print-only { display: block; } .shell { display: block; } .page { padding: 0; margin: 0; } .report { margin: 0; } }
+
+/* Catch-up plan, for teacher and student */
+.catch-steps { list-style: none; margin: 22px 0; padding: 0; }
+.catch-steps li { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 12px 0; border-top: 1px solid var(--rule); }
+.catch-steps span { overflow-wrap: anywhere; }
+.catch-steps small { flex: none; font-size: 1rem; color: var(--ink-soft); }
+.catch-steps .now span { font-weight: 700; }
+.catch-steps .done small { color: #0d5c3d; font-weight: 700; }
+.catch-line { margin: 16px 0 0; } .catch-line a { display: inline-block; padding: 10px 0; font-weight: 700; } .goal-wide .catch-line { margin: 0 0 6px; }

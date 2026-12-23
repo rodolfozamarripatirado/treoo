@@ -720,3 +720,18 @@ export const studentOutcome = treoo.table('student_outcome', {
   check('student_outcome_evidence_not_blank', sql`length(btrim(${t.evidence})) > 0`),
   index('student_outcome_latest_idx').on(t.academyId, t.studentId, t.topicId, t.recordedAt),
 ]);
+
+export interface CatchUpItem { topicId: string; title: string; objective: string | null; dueOn: string; doneOn: string | null }
+
+/** Topics a student missed, approved by the teacher and spread over the coming weeks. One plan per student and group. */
+export const catchUpPlan = treoo.table('catch_up_plan', {
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  studentId: uuid('student_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  groupId: uuid('group_id').notNull().references(() => studentGroup.id, { onDelete: 'cascade' }),
+  items: jsonb('items').$type<CatchUpItem[]>().notNull(),
+  /** A message from the teacher. The student reads it. */
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => appUser.id, { onDelete: 'restrict' }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [primaryKey({ columns: [t.studentId, t.groupId] }), index('catch_up_plan_academy_idx').on(t.academyId, t.studentId)]);
