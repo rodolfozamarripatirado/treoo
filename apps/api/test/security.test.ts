@@ -1,7 +1,7 @@
-import { mkdtemp, readdir } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { deflateRawSync } from 'node:zlib';
+import { deflateRawSync, deflateSync } from 'node:zlib';
 import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -11,6 +11,7 @@ import { createDb } from '../src/db/client.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { seed } from '../src/db/seed.js';
 import { loadEnv, type Env } from '../src/env.js';
+import { readApart } from '../src/lib/documents.js';
 import { checkZip } from '../src/lib/zip.js';
 
 const DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://treoo:treoo@localhost:5432/treoo_test';
@@ -124,6 +125,34 @@ describe('limits hold', () => {
     expect(() => checkZip(zip('word/document.xml', Buffer.from('<w:document/>')))).not.toThrow();
     const r = await upload(t, 'bomb.docx', bomb);
     expect([r.status, r.body.extractionStatus]).toEqual([201, 'failed']);
+  });
+
+  it('stops a PDF that never finishes opening, and serves everybody else meanwhile', async () => {
+    const page = deflateSync(Buffer.from('BT /F1 12 Tf (word) Tj ET\n'.repeat(4_000_000)), { level: 1 });
+    const parts = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>', null, '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>'];
+    const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), ...parts.flatMap((x, n) => x
+      ? [Buffer.from(`${n + 1} 0 obj${x}endobj\n`)]
+      : [Buffer.from(`4 0 obj<</Length ${page.length}/Filter/FlateDecode>>stream\n`), page, Buffer.from('\nendstream endobj\n')]), Buffer.from('trailer<</Root 1 0 R>>\n%%EOF')]);
+    let slowest = 0, last = Date.now();
+    const beat = setInterval(() => { slowest = Math.max(slowest, Date.now() - last); last = Date.now(); }, 20);
+    const reading = Promise.allSettled([1, 2, 3].map(() => readApart(pdf, 'pdf', 1500)));
+    expect((await call('GET', '/health', null)).status).toBe(200);
+    expect((await reading).map((r) => r.status)).toEqual(['rejected', 'rejected', 'rejected']);
+    clearInterval(beat);
+    expect(slowest).toBeLessThan(1000);
+    const t = await enter('teacher');
+    const r = await upload(t, 'worksheet.pdf', await readFile(new URL('./fixtures/worksheet.pdf', import.meta.url)));
+    expect([r.status, r.body.extractionStatus]).toEqual([201, 'file']);
+  }, 30_000);
+
+  it('lets one connection open only so many practice schools a day, and leaves the others alone', async () => {
+    const a = await make({ TRY_DAILY: '2' });
+    const open = (ip: string, sid: string | null = null) => call('POST', '/try', sid, { role: 'teacher' }, { on: a, headers: { 'x-forwarded-for': ip } });
+    const first = await open('100.64.0.21');
+    expect((await open('100.64.0.21', first.sid)).status).toBe(201); // starting again leaves the earlier school
+    expect((await call('GET', '/auth/me', first.sid)).status).toBe(401);
+    expect((await open('100.64.0.21')).status).toBe(429);
+    expect((await open('100.64.0.22')).status).toBe(201);
   });
 
   it('gives each school a limited space, and replacing a board does not use more', async () => {

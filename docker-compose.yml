@@ -50,6 +50,7 @@ services:
       AI_DAILY_TOTAL: ${AI_DAILY_TOTAL:-3000}
       SCHOOL_MB: ${SCHOOL_MB:-2000}
       TRIAL_SCHOOL_MB: ${TRIAL_SCHOOL_MB:-60}
+      TRY_DAILY: ${TRY_DAILY:-30}
     ports: ["${APP_PORT:-3000}:3000"]
     volumes: [uploads:/data]
     restart: unless-stopped
