@@ -78,6 +78,13 @@
       "when": 1798039281790,
       "tag": "0010_daily_practice",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798050671113,
+      "tag": "0011_ai_usage",
+      "breakpoints": true
     }
   ]
 }

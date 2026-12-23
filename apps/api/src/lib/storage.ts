@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { HttpError } from './errors.js';
 
 export type ImageExt = 'png' | 'jpg' | 'webp';
 export type DocumentExt = 'pdf' | 'docx' | 'doc' | 'md' | 'txt';
 export type FileExt = ImageExt | DocumentExt;
+
+const MIN_FREE_BYTES = 1024 ** 3;
 
 /** Files live outside the image in a persistent volume, partitioned by academy, named by UUID. */
 export class Storage {
@@ -16,14 +19,26 @@ export class Storage {
     return path.join(this.root, key);
   }
 
-  async save(academyId: string, data: Buffer, ext: FileExt): Promise<string> {
+  private async used(academyId: string) {
+    const dir = path.join(this.root, academyId);
+    const names = await readdir(dir).catch(() => [] as string[]);
+    return (await Promise.all(names.map((n) => stat(path.join(dir, n)).then((x) => x.size, () => 0)))).reduce((a, b) => a + b, 0);
+  }
+
+  /** `limitMb` is all the space the academy may use. The server also keeps some disk free for everything else on it. */
+  async save(academyId: string, data: Buffer, ext: FileExt, limitMb: number): Promise<string> {
     const key = `${academyId}/${randomUUID()}.${ext}`;
     const full = this.resolve(key);
+    if (await this.used(academyId) + data.length > limitMb * 1024 * 1024) throw new HttpError(413, 'school_full', 'Your school has used all its space for files.');
     await mkdir(path.dirname(full), { recursive: true });
+    const disk = await statfs(this.root);
+    if (disk.bavail * disk.bsize < MIN_FREE_BYTES + data.length) throw new HttpError(507, 'disk_full', 'There is no space for more files right now.');
     await writeFile(full, data, { flag: 'wx' });
     return key;
   }
 
+  /** For a file nothing points at any more. */
+  async remove(key: string) { await rm(this.resolve(key), { force: true }); }
   /** Callers must have already checked that key belongs to the caller's academy. */
   read(key: string) { return readFile(this.resolve(key)); }
   stream(key: string) { return createReadStream(this.resolve(key)); }

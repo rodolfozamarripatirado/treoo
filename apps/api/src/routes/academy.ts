@@ -117,7 +117,8 @@ export const academyRoutes: FastifyPluginAsync = async (app) => {
     const enrolled = await db.execute<{ n: number }>(sql`
       select count(distinct student_id)::int as n from treoo.enrollment where academy_id = ${c.academyId}`);
     if (format === 'csv') {
-      const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      // A leading = + - @ would run as a formula in a spreadsheet.
+      const esc = (v: unknown) => `"${String(v ?? '').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
       const csv = ['name,email,classes_attended,groups', ...res.rows.map((r) => [r.displayName, r.email, r.classesAttended, r.groups].map(esc).join(','))].join('\n');
       reply.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', `attachment; filename="active-students-${month}.csv"`);
       return csv;

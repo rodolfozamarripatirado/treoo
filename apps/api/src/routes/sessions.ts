@@ -3,6 +3,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { ctx } from '../auth/context.js';
 import { appUser, attendance, attendanceCheckIn, classSession, enrollment, exercise, studentGroup } from '../db/schema.js';
+import { isTrial } from '../lib/accounts.js';
 import { getManagedGroup, isEnrolled } from '../lib/access.js';
 import { HttpError, badRequest, conflict, notFound } from '../lib/errors.js';
 import { buildSnapshot, checkRoom, findClashes, hhmm } from '../lib/schedule.js';
@@ -10,7 +11,7 @@ import { isoDate, optText, parse, reqText, uuidParam } from '../lib/validate.js'
 import { loadLesson, readableLesson } from './lessons.js';
 
 export const sessionRoutes: FastifyPluginAsync = async (app) => {
-  const { db, storage } = app.svc;
+  const { db, storage, env } = app.svc;
 
   const managed = async (req: Parameters<typeof ctx>[0], id: string) => {
     const c = ctx(req, 'teacher', 'admin');
@@ -141,13 +142,14 @@ export const sessionRoutes: FastifyPluginAsync = async (app) => {
       if (!m) throw badRequest('The board image must be a PNG.');
       const buf = Buffer.from(m[1]!, 'base64');
       if (buf.subarray(0, 4).toString('hex') !== '89504e47') throw badRequest('The board image must be a PNG.');
-      boardKey = await storage.save(c.academyId, buf, 'png');
+      boardKey = await storage.save(c.academyId, buf, 'png', isTrial(req.auth!.email) ? env.TRIAL_SCHOOL_MB : env.SCHOOL_MB);
     }
     const [u] = await db.update(classSession).set({
       sharedNotes: body.sharedNotes, privateNotes: body.privateNotes, boardKey, shareBoard: body.shareBoard ? 1 : 0,
       ...(body.shareMaterial === undefined ? {} : { shareMaterial: body.shareMaterial ? 1 : 0 }),
       status: 'delivered', deliveredAt: s.deliveredAt ?? new Date(),
     }).where(and(eq(classSession.id, id), eq(classSession.academyId, c.academyId))).returning();
+    if (s.boardKey && s.boardKey !== boardKey) await storage.remove(s.boardKey);
     const { boardKey: _k, ...rest } = u!;
     return { ...rest, hasBoard: !!boardKey };
   });

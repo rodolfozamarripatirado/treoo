@@ -161,6 +161,13 @@ export const mutationDedup = treoo.table('mutation_dedup', {
   createdAt: createdAt(),
 }, (t) => [primaryKey({ columns: [t.academyId, t.userId, t.operationKey] })]);
 
+/** Questions sent to a real AI each day, by scope: "all", "person:…", "school:…" or "connection:…". */
+export const aiUsage = treoo.table('ai_usage', {
+  day: date('day').notNull(),
+  scope: text('scope').notNull(),
+  calls: integer('calls').notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.day, t.scope] })]);
+
 // ---------- Classroom, diary & practice ----------
 
 export const classSession = treoo.table('class_session', {

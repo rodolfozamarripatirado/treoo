@@ -1,6 +1,7 @@
 import mammoth from 'mammoth';
 import { extractText, getDocumentProxy } from 'unpdf';
 import WordExtractor from 'word-extractor';
+import { checkZip } from './zip.js';
 
 /** Teachable files a teacher can upload besides a photo or pasted text. */
 export type DocumentKind = 'pdf' | 'docx' | 'doc' | 'md';
@@ -26,6 +27,7 @@ export async function extractDocumentText(buf: Buffer, kind: DocumentKind): Prom
       const result = await extractText(pdf, { mergePages: true });
       raw = result.text;
     } else if (kind === 'docx') {
+      checkZip(buf);
       raw = (await mammoth.extractRawText({ buffer: buf })).value;
     } else {
       raw = (await new WordExtractor().extract(buf)).getBody();

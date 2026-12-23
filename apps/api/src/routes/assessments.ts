@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { ctx, type Ctx } from '../auth/context.js';
 import type { Db } from '../db/client.js';
 import { appUser, assessment, enrollment, studentGroup } from '../db/schema.js';
-import { memberRole } from '../lib/access.js';
+import { getManagedGroup, memberRole } from '../lib/access.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { isoDate, optText, parse, uuidParam } from '../lib/validate.js';
 
@@ -48,6 +48,7 @@ export const assessmentRoutes: FastifyPluginAsync = async (app) => {
     const c = ctx(req, 'admin', 'teacher');
     const b = parse(Body, req.body);
     await canAssess(db, c, b.studentId);
+    if (b.groupId) await getManagedGroup(db, c, b.groupId);
     const [a] = await db.insert(assessment).values({ ...b, groupId: b.groupId ?? null, cefr: b.cefr ?? null, academyId: c.academyId, assessorId: c.userId }).returning();
     return reply.status(201).send(a);
   });

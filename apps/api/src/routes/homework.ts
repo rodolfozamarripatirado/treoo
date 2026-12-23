@@ -32,7 +32,7 @@ export const homeworkRoutes: FastifyPluginAsync = async (app) => {
     return { sent: await sent(r.s.id), topic: r.topic };
   });
 
-  app.post('/:id/suggest', async (req) => {
+  app.post('/:id/suggest', { config: { rateLimit: { max: 10, timeWindow: '1 minute', keyGenerator: (req) => req.auth?.userId ?? req.ip } } }, async (req) => {
     const c = ctx(req, 'teacher', 'admin');
     const r = await load(c, parse(uuidParam, req.params).id);
     try {
