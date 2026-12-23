@@ -1,6 +1,6 @@
 {
-  "id": "43cd4b4b-7c5e-4468-9758-cb419a740119",
-  "prevId": "2fde7126-6a83-4348-89c5-dd525f45a8ff",
+  "id": "836cefab-1ae5-4e09-95f7-448d790788a9",
+  "prevId": "fe2a7352-bb9c-4fd3-8c5f-afca754575af",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1466,121 +1466,6 @@
           ]
         }
       },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "treoo.class_live": {
-      "name": "class_live",
-      "schema": "treoo",
-      "columns": {
-        "session_id": {
-          "name": "session_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "academy_id": {
-          "name": "academy_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "board": {
-          "name": "board",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "board_version": {
-          "name": "board_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "timer_ends_at": {
-          "name": "timer_ends_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "timer_left_ms": {
-          "name": "timer_left_ms",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "teams": {
-          "name": "teams",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "class_live_academy_idx": {
-          "name": "class_live_academy_idx",
-          "columns": [
-            {
-              "expression": "academy_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "updated_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "class_live_session_id_class_session_id_fk": {
-          "name": "class_live_session_id_class_session_id_fk",
-          "tableFrom": "class_live",
-          "tableTo": "class_session",
-          "schemaTo": "treoo",
-          "columnsFrom": [
-            "session_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "class_live_academy_id_academy_id_fk": {
-          "name": "class_live_academy_id_academy_id_fk",
-          "tableFrom": "class_live",
-          "tableTo": "academy",
-          "schemaTo": "treoo",
-          "columnsFrom": [
-            "academy_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
