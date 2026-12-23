@@ -40,6 +40,8 @@ export const academy = treoo.table('academy', {
   name: text('name').notNull(),
   /** IANA time zone. Class dates and times are local wall-clock times in this zone. */
   timezone: text('timezone').notNull().default('Europe/Dublin'),
+  /** ISO 4217 code used to show teacher pay. */
+  currency: text('currency').notNull().default('EUR'),
   createdAt: createdAt(),
 }, (t) => [check('academy_name_not_blank', sql`length(btrim(${t.name})) > 0`)]);
 
@@ -499,6 +501,171 @@ export const practiceAnswer = treoo.table('practice_answer', {
 }, (t) => [
   uniqueIndex('practice_answer_item_student_uq').on(t.itemId, t.studentId),
   index('practice_answer_student_idx').on(t.academyId, t.studentId, t.createdAt),
+]);
+
+// ---------- Staff: profiles, hours, pay, hiring and evaluation ----------
+
+export const staffStatusEnum = treoo.enum('staff_status', ['active', 'on_leave', 'ended']);
+export const payUnitEnum = treoo.enum('pay_unit', ['hour', 'class', 'month']);
+export const teacherAttendanceEnum = treoo.enum('teacher_attendance_status', ['present', 'late', 'absent']);
+export const candidateStageEnum = treoo.enum('candidate_stage', ['applied', 'interview', 'demo_class', 'offer', 'hired', 'rejected']);
+
+/** What an academy knows about one of its teachers. The same person has a separate profile in each academy. */
+export const teacherProfile = treoo.table('teacher_profile', {
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  userId: uuid('user_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  status: staffStatusEnum('status').notNull().default('active'),
+  hiredOn: date('hired_on'),
+  endedOn: date('ended_on'),
+  phone: text('phone'),
+  englishLevel: text('english_level'),
+  certifications: jsonb('certifications').$type<string[]>().notNull().default([]),
+  experienceYears: integer('experience_years'),
+  specialties: text('specialties'),
+  updatedAt: updatedAt(),
+}, (t) => [
+  primaryKey({ columns: [t.academyId, t.userId] }),
+  check('teacher_profile_experience_range', sql`${t.experienceYears} IS NULL OR ${t.experienceYears} between 0 and 70`),
+  check('teacher_profile_dates', sql`${t.endedOn} IS NULL OR ${t.hiredOn} IS NULL OR ${t.endedOn} >= ${t.hiredOn}`),
+]);
+
+/** Agreed pay from a date onwards. A new agreement is a new row, so past months keep their rate. */
+export const teacherPayRate = treoo.table('teacher_pay_rate', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  teacherId: uuid('teacher_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  unit: payUnitEnum('unit').notNull(),
+  amountCents: integer('amount_cents').notNull(),
+  effectiveFrom: date('effective_from').notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex('teacher_pay_rate_from_uq').on(t.academyId, t.teacherId, t.effectiveFrom),
+  check('teacher_pay_rate_positive', sql`${t.amountCents} > 0`),
+]);
+
+/**
+ * Correction or confirmation of who taught a class and for how long. Without a row, a class marked
+ * as taught counts as taught by its teacher for its scheduled time.
+ */
+export const teacherAttendance = treoo.table('teacher_attendance', {
+  sessionId: uuid('session_id').primaryKey().references(() => classSession.id, { onDelete: 'cascade' }),
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  /** Who was there: the class teacher, or the substitute. */
+  teacherId: uuid('teacher_id').notNull().references(() => appUser.id, { onDelete: 'restrict' }),
+  status: teacherAttendanceEnum('status').notNull(),
+  /** Minutes worked, when different from the scheduled time. */
+  minutes: integer('minutes'),
+  note: text('note'),
+  recordedBy: uuid('recorded_by').notNull().references(() => appUser.id, { onDelete: 'restrict' }),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index('teacher_attendance_teacher_idx').on(t.academyId, t.teacherId),
+  check('teacher_attendance_minutes_range', sql`${t.minutes} IS NULL OR ${t.minutes} between 0 and 1440`),
+]);
+
+/** Hours worked outside a class: meetings, training, exams. */
+export const teacherWorkEntry = treoo.table('teacher_work_entry', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  teacherId: uuid('teacher_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  workedOn: date('worked_on').notNull(),
+  minutes: integer('minutes').notNull(),
+  description: text('description').notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  index('teacher_work_entry_idx').on(t.academyId, t.workedOn),
+  check('teacher_work_entry_minutes_range', sql`${t.minutes} between 1 and 1440`),
+]);
+
+/** Bonus (positive) or deduction (negative) for one month. */
+export const payrollAdjustment = treoo.table('payroll_adjustment', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  teacherId: uuid('teacher_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  month: text('month').notNull(),
+  label: text('label').notNull(),
+  amountCents: integer('amount_cents').notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  index('payroll_adjustment_month_idx').on(t.academyId, t.month),
+  check('payroll_adjustment_not_zero', sql`${t.amountCents} <> 0`),
+]);
+
+export interface PayrollLine {
+  teacherId: string; teacherName: string;
+  classes: number; classMinutes: number; extraMinutes: number;
+  items: { label: string; amountCents: number }[];
+  totalCents: number;
+  warnings: string[];
+}
+
+/** An approved month. Lines are frozen, so later corrections never change what was approved or paid. */
+export const payrollRun = treoo.table('payroll_run', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  month: text('month').notNull(),
+  currency: text('currency').notNull(),
+  lines: jsonb('lines').$type<PayrollLine[]>().notNull(),
+  totalCents: integer('total_cents').notNull(),
+  approvedBy: uuid('approved_by').notNull().references(() => appUser.id, { onDelete: 'restrict' }),
+  approvedAt: timestamp('approved_at', { withTimezone: true }).notNull().defaultNow(),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
+}, (t) => [uniqueIndex('payroll_run_month_uq').on(t.academyId, t.month)]);
+
+export const candidate = treoo.table('candidate', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  name: text('name').notNull(),
+  email: text('email').notNull(),
+  phone: text('phone'),
+  stage: candidateStageEnum('stage').notNull().default('applied'),
+  englishLevel: text('english_level'),
+  certifications: jsonb('certifications').$type<string[]>().notNull().default([]),
+  experienceYears: integer('experience_years'),
+  notes: text('notes'),
+  /** Set when the candidate becomes a teacher of the academy. */
+  hiredUserId: uuid('hired_user_id').references(() => appUser.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [index('candidate_stage_idx').on(t.academyId, t.stage)]);
+
+export const OBSERVATION_CRITERIA = ['planning', 'clarity', 'participation', 'correction', 'classroom'] as const;
+export type ObservationScores = Record<(typeof OBSERVATION_CRITERIA)[number], number>;
+
+/** Academic evaluation: someone from the academy observes a class and scores each criterion 1–5. */
+export const teacherObservation = treoo.table('teacher_observation', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  teacherId: uuid('teacher_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  observerId: uuid('observer_id').notNull().references(() => appUser.id, { onDelete: 'restrict' }),
+  groupId: uuid('group_id').references(() => studentGroup.id, { onDelete: 'set null' }),
+  observedOn: date('observed_on').notNull(),
+  scores: jsonb('scores').$type<ObservationScores>().notNull(),
+  strengths: text('strengths'),
+  nextSteps: text('next_steps'),
+  sharedWithTeacher: boolean('shared_with_teacher').notNull().default(false),
+  createdAt: createdAt(),
+}, (t) => [index('teacher_observation_teacher_idx').on(t.academyId, t.teacherId, t.observedOn)]);
+
+/**
+ * A student's opinion of one class they attended: 1–5 and an optional comment, editable the same day.
+ * The student id only prevents duplicates; the API never tells staff who wrote an opinion.
+ */
+export const teacherFeedback = treoo.table('teacher_feedback', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  sessionId: uuid('session_id').notNull().references(() => classSession.id, { onDelete: 'cascade' }),
+  /** Who taught that class, including a substitute. */
+  teacherId: uuid('teacher_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  studentId: uuid('student_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  rating: integer('rating').notNull(),
+  comment: text('comment'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  uniqueIndex('teacher_feedback_once_uq').on(t.sessionId, t.studentId),
+  index('teacher_feedback_teacher_idx').on(t.academyId, t.teacherId),
+  check('teacher_feedback_rating_range', sql`${t.rating} between 1 and 5`),
 ]);
 
 // Knowledge Base content lives in schema `kb` (see kb-schema.ts).

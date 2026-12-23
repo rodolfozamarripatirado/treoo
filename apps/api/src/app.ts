@@ -31,6 +31,7 @@ import { academyRoutes } from './routes/academy.js';
 import { curriculumRoutes } from './routes/curriculum.js';
 import { assessmentRoutes } from './routes/assessments.js';
 import { calendarRoutes } from './routes/calendar.js';
+import { teacherFeedbackRoutes } from './routes/teacher-feedback.js';
 
 export interface Deps {
   env: Env;
@@ -112,6 +113,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   await app.register(curriculumRoutes, { prefix: '/api/curriculum' });
   await app.register(assessmentRoutes, { prefix: '/api/assessments' });
   await app.register(calendarRoutes, { prefix: '/api' });
+  await app.register(teacherFeedbackRoutes, { prefix: '/api/teacher-feedback' });
 
   // Serve the built web app (single container) with SPA fallback.
   const webDist = env.WEB_DIST ? path.resolve(env.WEB_DIST) : null;

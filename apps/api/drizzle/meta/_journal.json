@@ -57,6 +57,13 @@
       "when": 1798034956184,
       "tag": "0007_student_check_in",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798035015392,
+      "tag": "0008_staff_admin",
+      "breakpoints": true
     }
   ]
 }
