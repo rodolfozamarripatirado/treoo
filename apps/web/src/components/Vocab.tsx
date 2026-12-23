@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api';
-import { ErrorNote, useToast } from './ui';
+import { ErrorNote, Fold, useToast } from './ui';
 
 export interface Word { id?: string; term: string; partOfSpeech: string | null; meaning: string | null; example: string | null }
 
@@ -30,10 +30,8 @@ export function VocabEditor({ lessonId, initial, aiAvailable }: { lessonId: stri
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   return (
-    <section className="sheet stack">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <h2 style={{ margin: 0 }}>Key vocabulary</h2>
-        <span className="row">{aiAvailable && <button className="btn quiet" disabled={busy} onClick={suggest}>Suggest words with AI</button>}<button className="btn" onClick={() => setItems([...items, { term: '', partOfSpeech: null, meaning: null, example: null }])}>Add word</button></span>
+    <Fold title={items.length ? `Key vocabulary (${items.length})` : 'Key vocabulary'}>
+      <div className="row">{aiAvailable && <button className="btn quiet" disabled={busy} onClick={suggest}>Suggest words with AI</button>}<button className="btn" onClick={() => setItems([...items, { term: '', partOfSpeech: null, meaning: null, example: null }])}>Add word</button>
       </div>
       <p className="muted small" style={{ margin: 0 }}>Students practise these as flashcards in their Vocabulary Lab once the class is published.</p>
       <ErrorNote msg={err} />
@@ -58,6 +56,6 @@ export function VocabEditor({ lessonId, initial, aiAvailable }: { lessonId: stri
       {items.length === 0 && <p className="muted">No vocabulary yet.</p>}
       <button className="btn primary" style={{ justifySelf: 'start' }} disabled={!dirty || busy} onClick={save}>Save vocabulary</button>
       {node}
-    </section>
+    </Fold>
   );
 }

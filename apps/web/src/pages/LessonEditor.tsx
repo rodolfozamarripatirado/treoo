@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError, api, fmtDate, saveWithRetry, type Activity, type Exercise, type Lesson, type Material, type TeacherGuide } from '../api';
 import { AiPill, Dialog, ErrorNote, Fold, Loading, RouteBar, useToast } from '../components/ui';
-import { ExerciseEditor, ExerciseSummary, type ExerciseDraft } from '../components/Exercises';
+import { ExerciseEditor, ExerciseSummary, QuestionCheck, type Checked, type ExerciseDraft } from '../components/Exercises';
 import { VocabEditor, type Word } from '../components/Vocab';
-import { useSession } from '../session';
+import { useMobile, useSession } from '../session';
 
 const KINDS = ['warm-up', 'presentation', 'controlled practice', 'freer practice', 'speaking', 'listening', 'reading', 'writing', 'review', 'homework'];
 
@@ -78,7 +78,10 @@ export function LessonEditor() {
   const [askPreview, setAskPreview] = useState(false);
   const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
-  const [proposed, setProposed] = useState<(ExerciseDraft & { keep: boolean })[]>([]);
+  const [proposed, setProposed] = useState<Checked[]>([]);
+  const [checking, setChecking] = useState<number | null>(null);
+  const mobile = useMobile();
+  const [openAct, setOpenAct] = useState<string | null>(null);
   const [material, setMaterial] = useState<Material | null>(null);
   const [showEditor, setShowEditor] = useState(true);
   const [aiOn, setAiOn] = useState(false);
@@ -164,6 +167,7 @@ export function LessonEditor() {
       setLesson((prev) => ({ ...l, exercises: prev?.exercises ?? l.exercises, canEdit: true }));
       setSaved(JSON.stringify(body));
       toast('Lesson saved');
+      if (isNew && !leaving) window.scrollTo(0, 0);
       if (isNew && !leaving) nav(`/lessons/${l.id}`, { replace: true });
       return l;
     } catch (e) {
@@ -195,7 +199,7 @@ export function LessonEditor() {
           {!isNew && <button className="btn quiet" onClick={async () => { try { const r = await api<{ id: string }>(`/lessons/${id}/duplicate`, { method: 'POST' }); toast('Copy created'); nav(`/lessons/${r.id}`); } catch (e) { setError((e as Error).message); } }}>Duplicate</button>}
         </div>
       </div>
-      {incoming && <div className="notice info"><p>Change anything you like, then save it. Your students don’t see it.</p>{incoming.draft.exercises && incoming.draft.exercises.length > 0 && <p>{incoming.checked === false ? 'The exercise answers were not double-checked. Read each one carefully.' : 'The AI can be wrong. Read the exercise answers before you use them.'}</p>}</div>}
+      {incoming && <div className="notice info"><p>Look it over, tap anything you want to change, then save it. Your students don’t see it.</p></div>}
       <div ref={errorRef}><ErrorNote msg={error ?? fieldErr} /></div>
       {!isNew && !dirty && me?.active?.role === 'teacher' && <Link className="btn use-lesson" to="/classes" state={{ use: { id, title: form.title } }}>Use it in a class</Link>}
 
@@ -239,7 +243,13 @@ export function LessonEditor() {
             <ol className="stops">
               {form.activities.map((a, i) => (
                 <li className="stop" key={a.key}>
-                  <div className="stop-card">
+                  {mobile && openAct !== a.key && parseDuration(a.durationText) !== 'invalid' ? (
+                    <button type="button" className="stop-card stop-row" aria-label={`Change activity ${i + 1}: ${a.title || 'Untitled activity'}`} onClick={() => setOpenAct(a.key)}>
+                      <strong>{a.title || 'Untitled activity'}</strong>
+                      <span className="muted small">{[a.kind, a.durationText && `${a.durationText} min`].filter(Boolean).join(', ') || 'No time set'}</span>
+                      {a.instructions && <span className="clamp">{a.instructions}</span>}
+                    </button>
+                  ) : <div className="stop-card">
                     <div className="grid-act">
                       <label className="field"><span className="sr-only">Activity {i + 1} title</span><input value={a.title ?? ''} placeholder="Activity title" onChange={(e) => setAct(i, { title: e.target.value })} /></label>
                       <label className="field"><span className="sr-only">Type</span>
@@ -255,13 +265,22 @@ export function LessonEditor() {
                       <button className="btn quiet" disabled={i === form.activities.length - 1} onClick={() => move(i, 1)} aria-label={`Move activity ${i + 1} down`}>Move down</button>
                       <button className="btn quiet" onClick={() => set('activities', [...form.activities.slice(0, i + 1), { ...a, key: key() }, ...form.activities.slice(i + 1)])}>Duplicate</button>
                       <button className="btn quiet" style={{ color: 'var(--alert)' }} onClick={() => set('activities', form.activities.filter((_, j) => j !== i))}>Remove</button>
+                      {mobile && <button className="btn" disabled={parseDuration(a.durationText) === 'invalid'} onClick={() => setOpenAct(null)}>Done</button>}
                     </div>
-                  </div>
+                  </div>}
                 </li>
               ))}
             </ol>
-            <button className="btn" onClick={() => set('activities', [...form.activities, { key: key(), kind: null, title: '', instructions: '', durationMinutes: null, durationText: '' }])}>Add activity</button>
+            <button className="btn" onClick={() => { const k = key(); setOpenAct(k); set('activities', [...form.activities, { key: k, kind: null, title: '', instructions: '', durationMinutes: null, durationText: '' }]); }}>Add activity</button>
           </section>
+
+          {isNew && proposed.length > 0 && (
+            <section className="sheet stack">
+              <h2 style={{ margin: 0 }}>Check the exercises</h2>
+              <p className="muted" style={{ margin: 0 }}>{incoming?.checked === false ? 'These answers were not double-checked. Read each one carefully, and change or remove any that is wrong.' : 'The AI can be wrong. Read each marked answer. Change or remove any that is not right.'}</p>
+              <QuestionCheck items={proposed} onChange={setProposed} editing={checking} onEditing={setChecking} />
+            </section>
+          )}
 
           <Fold title="Teacher guide">
             <p className="muted small" style={{ margin: 0 }}>Private: never shown to students or on the projector.</p>
@@ -272,31 +291,19 @@ export function LessonEditor() {
             ))}
           </Fold>
 
-          <section className="sheet stack">
+          <Fold title="Your notes">
             <label className="field">Teacher notes <span className="hint">Private. Never shown to students or on the projector.</span><textarea rows={3} value={form.notes} onChange={(e) => set('notes', e.target.value)} /></label>
-          </section>
+          </Fold>
 
-          {isNew && proposed.length > 0 && (
-            <section className="sheet stack">
-              <h2 style={{ margin: 0 }}>Proposed exercises</h2>
-              <p className="muted small">Ticked exercises are saved with the lesson. You can edit them afterwards.</p>
-              {proposed.map((e, i) => (
-                <label key={i} className="check" style={{ alignItems: 'flex-start' }}>
-                  <input type="checkbox" checked={e.keep} onChange={() => setProposed(proposed.map((x, j) => (j === i ? { ...x, keep: !x.keep } : x)))} />
-                  <ExerciseSummary e={e} />
-                </label>
-              ))}
-            </section>
-          )}
           {!isNew && lesson && <VocabEditor key={lesson.id} lessonId={lesson.id} initial={(lesson as Lesson & { vocab?: Word[] }).vocab ?? []} aiAvailable={aiOn} />}
-          {!isNew && lesson && <LessonExercises lesson={lesson} topic={form.topic} />}
+          {!isNew && lesson?.exercises && <LessonExercises key={lesson.id} lesson={lesson} topic={form.topic} />}
         </div>
       </div>
 
       <div className="savebar">
         <span className={`savestate ${dirty || isNew ? 'dirty' : ''}`} aria-live="polite">{saving ? 'Saving…' : isNew ? 'Not saved yet' : dirty ? 'Unsaved changes' : 'All changes saved'}</span>
-        <button className="btn" onClick={openPreview}>Preview</button>
-        <button className="btn primary" onClick={() => void save()} disabled={saving || (!isNew && !dirty)}>Save lesson</button>
+        {!(mobile && isNew) && <button className="btn" disabled={checking !== null} onClick={openPreview}>Preview</button>}
+        <button className="btn primary" onClick={() => void save()} disabled={saving || checking !== null || (!isNew && !dirty)}>{checking !== null ? 'Finish your change' : 'Save lesson'}</button>
       </div>
 
       <Dialog open={askPreview} onClose={() => setAskPreview(false)} label="Save before preview">
@@ -346,8 +353,8 @@ function LessonExercises({ lesson, topic }: { lesson: Lesson; topic: string }) {
     } catch (x) { setErr((x as Error).message); }
   };
   return (
-    <section className="sheet stack">
-      <div className="row" style={{ justifyContent: 'space-between' }}><h2 style={{ margin: 0 }}>Exercises</h2><button className="btn" onClick={() => setEditing('new')}>Add exercise</button></div>
+    <Fold title={items.length ? `Exercises (${items.length})` : 'Exercises'}>
+      <button className="btn" style={{ justifySelf: 'start' }} onClick={() => setEditing('new')}>Add exercise</button>
       <p className="muted small">Exercises are saved immediately and can be assigned to a group from a class.</p>
       <ErrorNote msg={err} />
       {items.length === 0 && !editing && <p className="muted">No exercises yet.</p>}
@@ -364,7 +371,7 @@ function LessonExercises({ lesson, topic }: { lesson: Lesson; topic: string }) {
         </div>
       ))}
       {editing === 'new' && <ExerciseEditor onSave={saveEx} onCancel={() => setEditing(null)} />}
-    </section>
+    </Fold>
   );
 }
 
