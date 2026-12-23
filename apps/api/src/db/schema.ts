@@ -104,6 +104,8 @@ export const material = treoo.table('material', {
   sourceText: text('source_text'),
   extractedText: text('extracted_text'),
   extractionStatus: extractionStatusEnum('extraction_status').notNull().default('none'),
+  /** Removed from the teacher's library. Classes already published keep what they showed. */
+  archivedAt: timestamp('archived_at', { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [index('material_academy_idx').on(t.academyId, t.createdAt)]);
@@ -670,3 +672,37 @@ export const teacherFeedback = treoo.table('teacher_feedback', {
 
 // Knowledge Base content lives in schema `kb` (see kb-schema.ts).
 export * from './kb-schema.js';
+
+// ---------- Teacher library and goals with evidence ----------
+
+/** A sheet the teacher used with a group outside a planned lesson, and whether its students can open it. */
+export const materialGroup = treoo.table('material_group', {
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  materialId: uuid('material_id').notNull().references(() => material.id, { onDelete: 'cascade' }),
+  groupId: uuid('group_id').notNull().references(() => studentGroup.id, { onDelete: 'cascade' }),
+  usedOn: date('used_on').notNull(),
+  shared: boolean('shared').notNull().default(true),
+  updatedAt: updatedAt(),
+}, (t) => [primaryKey({ columns: [t.materialId, t.groupId] }), index('material_group_group_idx').on(t.academyId, t.groupId)]);
+
+/**
+ * What a teacher confirmed about a student and a goal of the course. Rows are only added, never changed:
+ * the latest one counts and the earlier ones stay as history.
+ */
+export const studentOutcome = treoo.table('student_outcome', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  studentId: uuid('student_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  topicId: uuid('topic_id').notNull().references(() => curriculumTopic.id, { onDelete: 'restrict' }),
+  groupId: uuid('group_id').references(() => studentGroup.id, { onDelete: 'set null' }),
+  sessionId: uuid('session_id').references(() => classSession.id, { onDelete: 'set null' }),
+  state: text('state').$type<'reached' | 'practising' | 'not_started'>().notNull(),
+  /** How the teacher knows. The student can read it. */
+  evidence: text('evidence').notNull(),
+  recordedBy: uuid('recorded_by').notNull().references(() => appUser.id, { onDelete: 'restrict' }),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+}, (t) => [
+  check('student_outcome_state', sql`${t.state} in ('reached', 'practising', 'not_started')`),
+  check('student_outcome_evidence_not_blank', sql`length(btrim(${t.evidence})) > 0`),
+  index('student_outcome_latest_idx').on(t.academyId, t.studentId, t.topicId, t.recordedAt),
+]);

@@ -3,8 +3,9 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { ctx, type Ctx } from '../auth/context.js';
 import type { Db } from '../db/client.js';
-import { assignment, attempt, attendance, classSession, enrollment, exercise, studentGroup } from '../db/schema.js';
+import { assignment, attempt, attendance, classSession, enrollment, exercise, material, materialGroup, studentGroup } from '../db/schema.js';
 import { badRequest, notFound } from '../lib/errors.js';
+import { studentCourses } from '../lib/outcomes.js';
 import { parse, uuidParam } from '../lib/validate.js';
 import { autoScore, maskPrompt } from './exercises.js';
 
@@ -109,7 +110,13 @@ export const portalRoutes: FastifyPluginAsync = async (app) => {
     return reply.status(201).send({ ...t, points: row.e.points, correctAnswer: row.e.correctAnswer });
   });
 
-  /** Knowledge Library: material the teacher chose to share with a published class. */
+  /** Goals of each course the teacher confirmed, with how they know. */
+  app.get('/outcomes', async (req) => {
+    const c = ctx(req, 'student');
+    return { courses: await studentCourses(db, c.academyId, c.userId) };
+  });
+
+  /** Knowledge Library: material the teacher shared with a published class or gave directly to a group. */
   const sharedMaterials = async (c: Ctx, materialId?: string) => {
     const rows = await db.select({
       snapshot: classSession.publishedSnapshot, sessionId: classSession.id, scheduledOn: classSession.scheduledOn,
@@ -117,11 +124,20 @@ export const portalRoutes: FastifyPluginAsync = async (app) => {
     }).from(classSession).innerJoin(studentGroup, eq(studentGroup.id, classSession.groupId))
       .where(and(eq(classSession.academyId, c.academyId), isNotNull(classSession.publishedAt), eq(classSession.shareMaterial, 1),
         inArray(classSession.groupId, myGroups(db, c)))).orderBy(desc(classSession.scheduledOn));
-    return rows.flatMap(({ snapshot, ...r }) => {
+    const fromClasses = rows.flatMap(({ snapshot, ...r }) => {
       const m = snapshot?.material;
       if (!m || (materialId && m.id !== materialId)) return [];
-      return [{ ...r, ...m, hasOriginal: !!m.storageKey }];
+      return [{ ...r, sessionId: r.sessionId as string | null, ...m, hasOriginal: !!m.storageKey }];
     });
+    const given = await db.select({ m: material, usedOn: materialGroup.usedOn, groupName: studentGroup.name }).from(materialGroup)
+      .innerJoin(material, eq(material.id, materialGroup.materialId)).innerJoin(studentGroup, eq(studentGroup.id, materialGroup.groupId))
+      .where(and(eq(materialGroup.academyId, c.academyId), eq(materialGroup.shared, true), inArray(materialGroup.groupId, myGroups(db, c)), materialId ? eq(material.id, materialId) : undefined));
+    // The text read from a photo or a file is the teacher's working copy; students get the sheet itself.
+    const direct = given.map(({ m, usedOn, groupName }) => ({
+      sessionId: null, scheduledOn: usedOn, topic: null, groupName, id: m.id, title: m.title, source: m.source,
+      text: m.storageKey ? null : m.extractedText ?? m.sourceText, storageKey: m.storageKey, mimeType: m.mimeType, hasOriginal: !!m.storageKey,
+    }));
+    return [...fromClasses, ...direct].sort((a, b) => b.scheduledOn.localeCompare(a.scheduledOn));
   };
 
   app.get('/library', async (req) => {
@@ -134,8 +150,10 @@ export const portalRoutes: FastifyPluginAsync = async (app) => {
   app.get('/materials/:id/original', async (req, reply) => {
     const c = ctx(req, 'student');
     const { id } = parse(uuidParam, req.params);
+    const { download } = parse(z.object({ download: z.literal('1').optional() }), req.query);
     const [m] = await sharedMaterials(c, id);
     if (!m?.storageKey || !m.mimeType) throw notFound('Material');
+    if (download) reply.header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(m.title ?? 'Worksheet').replace(/['()*]/g, '_')}.${m.storageKey.split('.').pop()}`);
     reply.header('content-type', m.mimeType).header('cache-control', 'private, no-store').header('content-security-policy', "default-src 'none'; sandbox");
     return reply.send(app.svc.storage.stream(m.storageKey));
   });
