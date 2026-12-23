@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { api, fmtDate } from '../api';
 import { ErrorNote, Loading, useToast } from '../components/ui';
-import { useLoad, useSession } from '../session';
+import { useLoad, useMyGroups, useSession } from '../session';
 
 export interface Topic { id?: string; title: string; objective: string | null; skill: string | null; required?: boolean }
 interface Plan { id: string; level: string; version: number; notes: string | null; publishedAt: string; publishedBy: string; topics: number; groups: number }
@@ -12,10 +12,13 @@ export function Curriculum() {
   const { me } = useSession();
   const isAdmin = me?.active?.role === 'admin';
   const all = useLoad(() => api<Unit[]>('/curriculum'), []);
+  const groups = useMyGroups();
   const levels = useMemo(() => [...new Set((all.data ?? []).map((u) => u.level))], [all.data]);
   const [level, setLevel] = useState<string>('');
   const [editing, setEditing] = useState<Unit | 'new' | null>(null);
-  const shown = level || levels[0] || '';
+  // A teacher starts on the level of their next class, not on the first one of the school.
+  const mine = isAdmin ? undefined : groups.data?.map((g) => g.level).find((l) => l && levels.includes(l));
+  const shown = level || mine || levels[0] || '';
   const units = (all.data ?? []).filter((u) => u.level === shown);
   const plans = useLoad(() => api<Plan[]>('/curriculum/plans'), []);
   const [notes, setNotes] = useState('');

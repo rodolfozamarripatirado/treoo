@@ -86,6 +86,14 @@ export async function seedStaff(db: Db, w: World = demoWorld()): Promise<boolean
       const mine = students.slice(next, (next += g.size));
       await tx.insert(s.enrollment).values(mine.map((u) => ({ academyId, groupId, studentId: u.id })));
       const lessons = await tx.insert(s.lesson).values(topics[g.level]!.map((t) => ({ academyId, ownerId: g.teacher, title: t.title, topic: t.title, level: g.level, status: 'ready' as const, curriculumTopicId: t.id }))).returning();
+      // Every lesson can be opened and taught, not only listed.
+      await tx.insert(s.activity).values(lessons.flatMap((l) => ([
+        ['Start', 'What do you remember?', 'In pairs, students tell each other two things from the last class.', 10],
+        ['Learn', `Meet the topic: ${l.title}`, 'Show two short examples on the board. Students say what they notice before you explain.', 20],
+        ['Practise', 'Right or wrong?', 'Read six sentences aloud. Pairs decide if each one is right and correct the wrong ones.', 20],
+        ['Use it', 'Interview a partner', 'Students write three questions, ask two classmates and note the answers.', 30],
+        ['Check', 'Two sentences before you go', 'Each student says two sentences with the language of today.', 10],
+      ] as const).map(([kind, title, instructions, durationMinutes], position) => ({ academyId, lessonId: l.id, position, kind, title, instructions, durationMinutes }))));
 
       const hired = TEACHERS.find((t) => t.id === g.teacher)!.hired;
       const dates = Array.from({ length: 98 }, (_, i) => day(i - 91)).filter((d) => (g.days as readonly number[]).includes(new Date(d).getUTCDay()) && !(w.holidays && ['12-25', '01-01'].includes(d.slice(5))) && d >= day(hired));

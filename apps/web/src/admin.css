@@ -2,6 +2,8 @@
 .shell-admin { --route: #2346d8; --route-ink: #1a37b4; --route-wash: #e9edff; --rule: #d9dff0; --paper: #f5f7ff; --first: #9fb0f2; --r-s: 12px; --r-m: 18px; --rail: 216px; background: var(--paper); }
 .shell-admin .rail { background: #2346d8; overflow-y: auto; }
 .shell-admin .nav a { padding: 8px 12px; font-weight: 700; color: #fff; }
+/* Fourteen links and the way out fit on a laptop without scrolling. */
+@media (min-width: 861px) and (max-height: 900px) { .shell-admin .rail { gap: 10px; padding-block: 14px; } .shell-admin .nav a { padding-block: 5px; } }
 .shell-admin .nav a:hover { background: #1a37b4; }
 .shell-admin .nav a.active { background: var(--mark); color: var(--ink); }
 .shell-admin .rail-foot { color: #fff; }

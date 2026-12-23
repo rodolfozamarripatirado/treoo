@@ -39,7 +39,7 @@ export function Academy() {
           <h2 style={{ margin: 0 }}>Time zone</h2>
           <p className="muted small" style={{ margin: 0 }}>Class times, deadlines and “today” use this zone. Today here is {settings.data?.today ?? '…'}.</p>
           <div className="row" style={{ alignItems: 'end' }}>
-            <label className="field" style={{ flex: 1 }}><span className="sr-only">Time zone</span><select value={tz || settings.data?.timezone || ''} onChange={(e) => setTz(e.target.value)}>{zones.map((z) => <option key={z}>{z}</option>)}</select></label>
+            <label className="field" style={{ flex: 1 }}><span className="sr-only">Time zone</span><select value={tz || settings.data?.timezone || ''} onChange={(e) => setTz(e.target.value)}>{(settings.data && !zones.includes(settings.data.timezone) ? [settings.data.timezone, ...zones] : zones).map((z) => <option key={z}>{z}</option>)}</select></label>
             <button className="btn" disabled={!tz || tz === settings.data?.timezone} onClick={async () => { setErr(null); try { await api('/academy/settings', { method: 'PUT', body: { timezone: tz } }); settings.reload(); toast('Time zone saved'); } catch (e) { setErr((e as Error).message); } }}>Save</button>
           </div>
           <h2 style={{ margin: '12px 0 0' }}>Rooms</h2>
