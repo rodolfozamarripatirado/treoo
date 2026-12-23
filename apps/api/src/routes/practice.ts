@@ -10,6 +10,7 @@ import type { Db } from '../db/client.js';
 import { practiceAnswer, practiceItem, practiceSession } from '../db/schema.js';
 import { DAILY_TOTAL, dailyFocus, dailyResult, findDaily, openMistakes, type Mistake } from '../lib/daily-practice.js';
 import { HttpError, badRequest, notFound } from '../lib/errors.js';
+import { mixOptions } from '../lib/mix-options.js';
 import { hiderFor, type Hider } from '../lib/privacy.js';
 import { academyTimeZone, localToday } from '../lib/schedule.js';
 import { parse } from '../lib/validate.js';
@@ -62,7 +63,8 @@ function toGenerated(raw: PracticeItemDraft, stage: Stage, position: number, top
     if (options.length < 2) return null;
     const idx = typeof raw.correctAnswer === 'number' && Number.isInteger(raw.correctAnswer) && raw.correctAnswer >= 0 && raw.correctAnswer < options.length ? raw.correctAnswer : null;
     if (idx == null) return null;
-    return { ...base, type: 'single_choice', options, correctAnswer: idx, modelAnswer: null };
+    const mixed = mixOptions(options, idx);
+    return { ...base, type: 'single_choice', options: mixed.options, correctAnswer: mixed.answer, modelAnswer: null };
   }
   if (stage.type === 'gap_fill') {
     const shown = showAllWords(prompt);
@@ -140,7 +142,7 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
   const writing = new Set<string>();
   const keyOf = (i: { type: string; prompt: string; options: string[] | null }) =>
     // Many good questions share the same wording ("Which sentence is correct?"), so their options count too.
-    [i.type === 'gap_fill' ? maskPrompt(i.prompt) : i.prompt, ...(i.options ?? [])].join('|').toLowerCase();
+    [i.type === 'gap_fill' ? maskPrompt(i.prompt) : i.prompt, ...[...(i.options ?? [])].sort()].join('|').toLowerCase();
 
   /** Writes `want` exercises of one stage, handing over each batch once its answers have been checked. Returns how many it wrote. */
   const writeStage = async (o: { stage: Stage; topic: string; people: Hider; seen: Set<string>; want: number; have: number; onBatch: (rows: GeneratedRow[], origin: string) => Promise<void> }) => {

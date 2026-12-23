@@ -8,6 +8,7 @@ import { AiUnavailableError } from '../ai/adapter.js';
 import { assignment, classSession, curriculumTopic, exercise, lesson } from '../db/schema.js';
 import { getManagedGroup } from '../lib/access.js';
 import { HttpError, badRequest, conflict, notFound } from '../lib/errors.js';
+import { mixOptions } from '../lib/mix-options.js';
 import { hiderFor } from '../lib/privacy.js';
 import { isoDate, parse, uuidParam } from '../lib/validate.js';
 import { ExerciseBody, normaliseExercise } from './exercises.js';
@@ -46,7 +47,7 @@ export const homeworkRoutes: FastifyPluginAsync = async (app) => {
         try {
           const made = await ai.runTask(task);
           origin ||= made.origin;
-          let good = made.result.items;
+          let good = made.result.items.map((x) => (x.type === 'single_choice' ? { ...x, ...mixOptions(x.options, x.answer) } : x));
           try { good = await keepCorrect(ai, good, (x) => (x.type === 'short_answer' ? null : x), (x, prompt) => ({ ...x, prompt })); }
           catch (e) { if (!(e instanceof AiUnavailableError) || items.length) throw e; checked = false; }
           for (const x of good) if (items.filter((y) => y.type === x.type).length < plan[x.type] && !items.some((y) => y.prompt === x.prompt)) items.push(x);
