@@ -36,6 +36,7 @@ const TeacherGuideBody = z.object({
   keyQuestions: z.array(z.string().max(500)).max(15).optional().default([]),
   anticipatedDifficulties: z.array(z.string().max(500)).max(15).optional().default([]),
   homework: z.string().max(1000).optional().default(''),
+  goalCheck: z.string().max(500).optional(),
 }).nullable().optional().transform((v) => v ?? null);
 
 const LessonFields = z.object({
@@ -53,7 +54,7 @@ const LessonFields = z.object({
 });
 
 const CreateBody = LessonFields.extend({
-  aiOrigin: z.enum(['mock', 'ollama']).nullable().optional().transform((v) => v ?? null),
+  aiOrigin: z.enum(['mock', 'ollama', 'openrouter']).nullable().optional().transform((v) => v ?? null),
   exercises: z.array(ExerciseBody).max(20).default([]),
 });
 const SaveBody = LessonFields.extend({ expectedRevision: z.number().int().positive() });
@@ -110,7 +111,7 @@ export const lessonRoutes: FastifyPluginAsync = async (app) => {
     const { q, status } = parse(z.object({ q: z.string().max(100).optional(), status: z.enum(['draft', 'ready']).optional() }), req.query);
     const term = q?.trim() ? `%${q.trim().replace(/[%_\\]/g, (m) => `\\${m}`)}%` : null;
     return db.select({
-      id: lesson.id, title: lesson.title, topic: lesson.topic, level: lesson.level, status: lesson.status,
+      id: lesson.id, title: lesson.title, topic: lesson.topic, level: lesson.level, status: lesson.status, curriculumTopicId: lesson.curriculumTopicId,
       revision: lesson.revision, updatedAt: lesson.updatedAt, ownerId: lesson.ownerId, ownerName: appUser.displayName, aiOrigin: lesson.aiOrigin,
       activityCount: sql<number>`(select count(*)::int from treoo.activity a where a.lesson_id = ${lesson.id})`,
     }).from(lesson).innerJoin(appUser, eq(appUser.id, lesson.ownerId))

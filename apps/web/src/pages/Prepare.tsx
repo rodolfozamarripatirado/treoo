@@ -19,7 +19,8 @@ export function Prepare() {
         <div><h1>{isAdmin ? 'Lessons' : 'Prepare'}</h1><p className="muted">{isAdmin ? 'Review how lessons are being prepared across the academy.' : 'Start from a worksheet photo, pasted text, or a blank lesson.'}</p></div>
         <div className="row">
           <Link className="btn" to="/lessons/new">New blank lesson</Link>
-          <Link className="btn primary" to="/prepare/capture">Start from material</Link>
+          <Link className={isAdmin ? 'btn primary' : 'btn'} to="/prepare/capture">Start from material</Link>
+          {!isAdmin && <Link className="btn primary" to="/plan">Plan a class in 5 steps</Link>}
         </div>
       </div>
 

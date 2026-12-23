@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
 import { api, fmtDate } from '../api';
 import { ErrorNote, Loading, StatusPill } from '../components/ui';
-import { useLoad, useSession } from '../session';
+import { useLoad, useMobile, useSession } from '../session';
+import { TeacherHome } from './TeacherHome';
 
-interface Dash {
+export interface Dash {
   today: string;
   classes: { id: string; scheduledOn: string; startTime: string | null; endTime: string | null; cancelledReason: string | null; status: string; publishedAt: string | null; topic: string | null; groupId: string; groupName: string; schedule: string | null; lessonId: string | null; lessonTitle: string | null; students: number; attendanceTaken: number }[];
   toPublish: { id: string; scheduledOn: string; groupName: string; topic: string | null }[];
@@ -12,14 +13,16 @@ interface Dash {
   drafts: { id: string; title: string; topic: string | null; updatedAt: string }[];
 }
 
-const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
+export const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 
 /** The teacher's start page: what needs doing today, in the order a teacher meets it. */
 export function Today() {
   const { me } = useSession();
+  const mobile = useMobile();
   const { data, error } = useLoad(() => api<Dash>('/dashboard'), []);
   if (error) return <ErrorNote msg={error} />;
   if (!data) return <Loading />;
+  if (mobile && me?.active?.role === 'teacher') return <TeacherHome data={data} />;
   const todays = data.classes.filter((c) => c.scheduledOn.slice(0, 10) === data.today);
   const later = data.classes.filter((c) => c.scheduledOn.slice(0, 10) !== data.today);
   const pendingMarks = data.toMark.reduce((s, m) => s + m.pending, 0);

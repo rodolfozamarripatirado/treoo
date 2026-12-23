@@ -25,6 +25,8 @@ import { Curriculum } from './pages/Curriculum';
 import { CalendarPage } from './pages/Calendar';
 import { MyCalendar } from './pages/StudentV3';
 import { Practice } from './pages/Practice';
+import { Plan } from './pages/Plan';
+import { MarkList, StudentList } from './pages/TeacherLists';
 
 function Home() {
   const { me } = useSession();
@@ -45,6 +47,9 @@ function App() {
       <Route element={<Shell />}>
         <Route path="/" element={<Home />} />
         <Route path="/today" element={<Today />} />
+        <Route path="/plan" element={<Plan />} />
+        <Route path="/mark" element={<MarkList />} />
+        <Route path="/students" element={<StudentList />} />
         <Route path="/students/:id" element={<StudentProfile />} />
         <Route path="/me/vocab" element={<VocabLab />} />
         <Route path="/me/calendar" element={<MyCalendar />} />

@@ -38,3 +38,16 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   }, [...deps, n]);
   return { data, error, reload: () => setN((x) => x + 1), setData };
 }
+
+const PHONE = '(max-width: 860px)';
+/** True while the phone layout applies (same breakpoint as styles.css). */
+export function useMobile() {
+  const [on, setOn] = useState(() => window.matchMedia(PHONE).matches);
+  useEffect(() => {
+    const m = window.matchMedia(PHONE);
+    const h = () => setOn(m.matches);
+    m.addEventListener('change', h);
+    return () => m.removeEventListener('change', h);
+  }, []);
+  return on;
+}

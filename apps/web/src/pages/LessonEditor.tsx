@@ -8,7 +8,7 @@ import { VocabEditor, type Word } from '../components/Vocab';
 const KINDS = ['warm-up', 'presentation', 'controlled practice', 'freer practice', 'speaking', 'listening', 'reading', 'writing', 'review', 'homework'];
 
 /** Lists are edited as one item per line. */
-interface GuideForm { overview: string; preparation: string; boardPlan: string; keyQuestions: string; anticipatedDifficulties: string; homework: string }
+interface GuideForm { overview: string; preparation: string; boardPlan: string; keyQuestions: string; anticipatedDifficulties: string; homework: string; goalCheck: string }
 interface Form {
   title: string; topic: string; level: string; objective: string; methodology: string; notes: string; teacherGuide: GuideForm;
   status: 'draft' | 'ready'; materialId: string | null; curriculumTopicId: string | null; activities: (Activity & { key: string; durationText: string })[];
@@ -17,6 +17,7 @@ type Draft = { title: string; topic?: string | null; level?: string | null; obje
 
 const key = () => crypto.randomUUID();
 const GUIDE_LABELS: { field: keyof GuideForm; label: string; hint?: string; lines?: boolean }[] = [
+  { field: 'goalCheck', label: 'How you’ll know they reached the goal', hint: 'What each student does by the end of the class' },
   { field: 'overview', label: 'How to run the class', hint: 'Guide proposed by the AI or written by you. Private: never shown to students or on the projector.' },
   { field: 'preparation', label: 'Before class', hint: 'One item per line', lines: true },
   { field: 'boardPlan', label: 'Board plan', hint: 'What to write on the board, as short lines' },
@@ -24,12 +25,12 @@ const GUIDE_LABELS: { field: keyof GuideForm; label: string; hint?: string; line
   { field: 'anticipatedDifficulties', label: 'Likely difficulties', hint: 'One per line: mistake and how to correct or prevent it', lines: true },
   { field: 'homework', label: 'Homework' },
 ];
-const emptyGuide = (): GuideForm => ({ overview: '', preparation: '', boardPlan: '', keyQuestions: '', anticipatedDifficulties: '', homework: '' });
+const emptyGuide = (): GuideForm => ({ overview: '', preparation: '', boardPlan: '', keyQuestions: '', anticipatedDifficulties: '', homework: '', goalCheck: '' });
 const toForm = (l: Partial<Lesson> & { activities: Activity[] }): Form => ({
   title: l.title ?? '', topic: l.topic ?? '', level: l.level ?? '', objective: l.objective ?? '', methodology: l.methodology ?? '', notes: l.notes ?? '',
   teacherGuide: l.teacherGuide ? {
     overview: l.teacherGuide.overview ?? '', preparation: (l.teacherGuide.preparation ?? []).join('\n'), boardPlan: l.teacherGuide.boardPlan ?? '',
-    keyQuestions: (l.teacherGuide.keyQuestions ?? []).join('\n'), anticipatedDifficulties: (l.teacherGuide.anticipatedDifficulties ?? []).join('\n'), homework: l.teacherGuide.homework ?? '',
+    keyQuestions: (l.teacherGuide.keyQuestions ?? []).join('\n'), anticipatedDifficulties: (l.teacherGuide.anticipatedDifficulties ?? []).join('\n'), homework: l.teacherGuide.homework ?? '', goalCheck: l.teacherGuide.goalCheck ?? '',
   } : emptyGuide(),
   status: l.status ?? 'draft', materialId: l.materialId ?? null, curriculumTopicId: l.curriculumTopicId ?? null,
   activities: l.activities.map((a) => ({ ...a, key: key(), durationText: a.durationMinutes == null ? '' : String(a.durationMinutes) })),
@@ -39,8 +40,9 @@ const guidePayload = (g: GuideForm): TeacherGuide | null => {
   const out: TeacherGuide = {
     overview: g.overview.trim(), preparation: toLines(g.preparation), boardPlan: g.boardPlan.trim(),
     keyQuestions: toLines(g.keyQuestions), anticipatedDifficulties: toLines(g.anticipatedDifficulties), homework: g.homework.trim(),
+    ...(g.goalCheck.trim() ? { goalCheck: g.goalCheck.trim() } : {}),
   };
-  const empty = !out.overview && !out.boardPlan && !out.homework && !out.preparation.length && !out.keyQuestions.length && !out.anticipatedDifficulties.length;
+  const empty = !out.goalCheck && !out.overview && !out.boardPlan && !out.homework && !out.preparation.length && !out.keyQuestions.length && !out.anticipatedDifficulties.length;
   return empty ? null : out;
 };
 const parseDuration = (t: string): number | null | 'invalid' => {
@@ -397,6 +399,7 @@ export function LessonBody({ lesson, showNotes = false }: { lesson: Lesson; show
       {lesson.teacherGuide && (
         <section className="sheet stack">
           <h3 style={{ margin: 0 }}>Teacher guide</h3>
+          {lesson.teacherGuide.goalCheck && <div><strong>How you’ll know they reached the goal</strong><p style={{ margin: 0 }}>{lesson.teacherGuide.goalCheck}</p></div>}
           {lesson.teacherGuide.overview && <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{lesson.teacherGuide.overview}</p>}
           {lesson.teacherGuide.preparation.length > 0 && <div><strong>Before class</strong><ul>{lesson.teacherGuide.preparation.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
           {lesson.teacherGuide.boardPlan && <div><strong>Board plan</strong><p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{lesson.teacherGuide.boardPlan}</p></div>}

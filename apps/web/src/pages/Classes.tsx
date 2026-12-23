@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, api, fmtDate, today, type Exercise, type Group, type Lesson } from '../api';
 import { Dialog, ErrorNote, Loading, RouteBar, StatusPill, useToast } from '../components/ui';
 import { ExerciseSummary, showGaps } from '../components/Exercises';
-import { useLoad, useSession } from '../session';
+import { useLoad, useMobile, useSession } from '../session';
 
 interface SessionRow { id: string; scheduledOn: string; startTime: string | null; endTime: string | null; cancelledReason: string | null; topic: string | null; status: 'planned' | 'delivered' | 'cancelled'; publishedAt: string | null; groupId: string; groupName: string; lessonId: string | null }
 interface SessionDetail {
@@ -43,6 +43,8 @@ function useClashGuard() {
 interface AssignmentRow { id: string; sessionId: string | null; prompt: string; dueOn: string | null; submitted: number; pendingReview: number }
 
 export function Classes() {
+  const mobile = useMobile();
+  const { hash } = useLocation();
   const { me } = useSession();
   const nav = useNavigate();
   const sessions = useLoad(() => api<SessionRow[]>('/sessions'), []);
@@ -70,8 +72,8 @@ export function Classes() {
   return (
     <>
       <div className="page-head"><div><h1>Classes</h1><p className="muted">Plan a class with a lesson, teach it, take attendance and publish what students should keep.</p></div></div>
-      <section className="sheet stack" style={{ marginBottom: 24 }}>
-        <h2 style={{ margin: 0 }}>Schedule a class</h2>
+      <details className="sheet" open={!mobile || hash === '#new'} style={{ marginBottom: 24 }}>
+        <summary className="summary-head">Schedule a class</summary>
         <ErrorNote msg={err} />
         {myGroups.length === 0 && groups.data ? <p className="muted">You have no groups assigned yet. An admin can assign you to a group.</p> : (
           <div className="grid-2">
@@ -86,7 +88,7 @@ export function Classes() {
             <div style={{ alignSelf: 'end' }}><button className="btn primary" disabled={!form.groupId} onClick={schedule}>Schedule class</button></div>
           </div>
         )}
-      </section>
+      </details>
       <ErrorNote msg={sessions.error} />
       {!sessions.data ? <Loading /> : (
         <>

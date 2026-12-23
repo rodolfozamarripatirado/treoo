@@ -62,6 +62,8 @@ export interface Exercise { id: string; type: 'single_choice' | 'true_false' | '
 /** Guidelines for the teacher that come with a lesson proposal. Private; never shown to students. */
 export interface TeacherGuide {
   overview: string; preparation: string[]; boardPlan: string; keyQuestions: string[]; anticipatedDifficulties: string[]; homework: string;
+  /** What each student does that shows the goal of the class was reached. */
+  goalCheck?: string;
 }
 export interface Lesson {
   id: string; title: string; topic: string | null; level: string | null; objective: string | null; methodology: string | null; notes: string | null; teacherGuide?: TeacherGuide | null;

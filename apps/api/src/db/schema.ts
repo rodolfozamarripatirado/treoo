@@ -195,6 +195,8 @@ export interface TeacherGuide {
   keyQuestions: string[];
   anticipatedDifficulties: string[];
   homework: string;
+  /** What each student does that shows the goal was reached. Missing in guides saved before this field existed. */
+  goalCheck?: string;
 }
 
 export interface PublishedSnapshot {

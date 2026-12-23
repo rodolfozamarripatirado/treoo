@@ -1,13 +1,25 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
-import { useSession } from '../session';
-import { Logo } from './ui';
+import { useMobile, useSession } from '../session';
+import { Dialog, Logo } from './ui';
 
 const NAV = {
   teacher: [['/today', 'Today'], ['/prepare', 'Prepare'], ['/classes', 'Classes'], ['/groups', 'Groups'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress']],
   admin: [['/today', 'Today'], ['/groups', 'Groups'], ['/people', 'People'], ['/prepare', 'Lessons'], ['/classes', 'Classes'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress'], ['/academy', 'Academy']],
   student: [['/me', 'My classes'], ['/me/tasks', 'Tasks'], ['/me/practice', 'Practice'], ['/me/vocab', 'Vocabulary'], ['/me/calendar', 'Calendar'], ['/me/progress', 'My progress']],
 } as const;
+
+/** On a phone the teacher sees the stages of their work; everything else is in the menu. */
+const PHONE_NAV: Record<keyof typeof NAV, readonly (readonly [string, string])[]> = {
+  teacher: [['/today', 'Home'], ['/plan', 'Prepare'], ['/classes', 'Teach'], ['/mark', 'Mark'], ['/students', 'Students']],
+  admin: NAV.admin.slice(0, 4),
+  student: NAV.student,
+};
+const MENU: Record<keyof typeof NAV, readonly (readonly [string, string])[]> = {
+  teacher: [['/prepare', 'Lessons and material'], ['/groups', 'Groups'], ['/calendar', 'Calendar'], ['/curriculum', 'Curriculum'], ['/progress', 'Progress']],
+  admin: NAV.admin.slice(4),
+  student: [],
+};
 
 function AcademySwitch({ className }: { className?: string }) {
   const { me, switchAcademy } = useSession();
@@ -24,20 +36,32 @@ export function Shell() {
   const role = me?.active?.role ?? 'student';
   const { pathname } = useLocation();
   const navType = useNavigationType();
+  const mobile = useMobile();
+  const [menu, setMenu] = useState(false);
+  const signOut = async () => { await logout(); window.location.assign('/login'); };
+  useEffect(() => setMenu(false), [pathname]);
   // A newly opened page starts at the top; Back and saves (replace) keep the scroll position.
   useEffect(() => { if (navType === 'PUSH') window.scrollTo(0, 0); }, [pathname, navType]);
   return (
-    <div className="shell">
-      <header className="topbar-mobile"><span className="row"><Logo size={24} /><strong>Treoo</strong></span><AcademySwitch className="academy-switch" /></header>
+    <div className={`shell shell-${role}`}>
+      <header className="topbar-mobile"><span className="row"><Logo size={24} /><strong>Treoo</strong></span><button className="menu-btn" onClick={() => setMenu(true)}>Menu</button></header>
+      <Dialog open={menu} onClose={() => setMenu(false)} label="Menu">
+        <div className="menu">
+          <div className="row" style={{ justifyContent: 'space-between' }}><strong>{me?.user.displayName}</strong><button className="btn quiet" onClick={() => setMenu(false)}>Close</button></div>
+          <AcademySwitch />
+          {MENU[role].length > 0 && <nav aria-label="More pages">{MENU[role].map(([to, label]) => <NavLink key={to} to={to} onClick={() => setMenu(false)}>{label}</NavLink>)}</nav>}
+          <button className="btn" onClick={signOut}>Sign out</button>
+        </div>
+      </Dialog>
       <nav className="rail" aria-label="Main">
         <a className="brand" href="/"><Logo />Treoo</a>
         <AcademySwitch className="academy-switch" />
         <div className="nav">
-          {NAV[role].map(([to, label]) => <NavLink key={to} to={to} end={to === '/me'}>{label}</NavLink>)}
+          {(mobile ? PHONE_NAV : NAV)[role].map(([to, label]) => <NavLink key={to} to={to} end={to === '/me'}>{label}</NavLink>)}
         </div>
         <div className="rail-foot">
           <div>{me?.user.displayName}</div>
-          <button onClick={async () => { await logout(); window.location.assign('/login'); }}>Sign out</button>
+          <button onClick={signOut}>Sign out</button>
         </div>
       </nav>
       <main className="page" id="main"><Outlet /></main>

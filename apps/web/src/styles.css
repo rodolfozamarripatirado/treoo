@@ -256,3 +256,73 @@ dialog::backdrop { background: rgba(27,35,64,.45); }
 .coverage-topic { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--rule); }
 .coverage-topic.done strong::before { content: '✓ '; color: var(--route); }
 @media (max-width: 860px) { .nav { overflow-x: auto; justify-content: flex-start; scrollbar-width: none; } .nav a { flex: 0 0 auto; } }
+
+summary { cursor: pointer; }
+.summary-head { font: 650 1.3rem/1.5 var(--display); }
+details[open] > .summary-head { margin-bottom: 14px; }
+
+/* ---------- Phone: the teacher's guided screens ---------- */
+.menu-btn { background: none; border: 1px solid rgba(255,255,255,.35); color: #fff; border-radius: var(--r-s); min-height: 44px; padding: 0 16px; font: 700 .95rem var(--body); cursor: pointer; }
+.menu { display: grid; gap: 14px; width: min(420px, calc(100vw - 80px)); }
+.menu nav { display: grid; }
+.menu nav a { padding: 12px 0; border-top: 1px solid var(--rule); color: var(--ink); text-decoration: none; }
+.menu nav a.active { font-weight: 700; color: var(--route-ink); }
+.phone { max-width: 640px; }
+.phone > section, .phone > .list, .phone > .empty, .phone > label, .phone > form { margin-top: 18px; }
+.phone > h1 { margin-bottom: 4px; }
+.phone .list-link { min-height: 56px; align-items: center; }
+.phone .btn { white-space: normal; min-height: 46px; }
+.phone .wide { width: 100%; }
+.now-card { background: var(--ink); color: #fff; border-radius: 16px; padding: 16px; }
+.now-card h2 { font-size: 1.4rem; margin: 2px 0 6px; }
+.now-card p { margin: 0; color: #dfe3f1; }
+.now-card .small { color: #cdd3ea; }
+.now-card .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.now-card .btn { flex: 1 1 auto; background: transparent; color: #fff; border-color: #7f8ab5; }
+.now-card .btn.go { background: var(--mark); border-color: var(--mark); color: var(--ink); }
+.now-card .btn.slim { flex: none; border: 0; padding: 0; min-height: 44px; text-decoration: underline; font-weight: 400; }
+.now-card .acts:has(.slim) { margin: 4px 0 -10px; }
+.now-card :focus-visible { outline-color: var(--mark); }
+.stairway { display: block; width: 100%; height: 66px; margin: 12px 0 4px; }
+.stairway path { fill: none; stroke: var(--mark); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.stairway .open { stroke: #aab3d6; stroke-width: 3; stroke-dasharray: 2 9; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 24px; }
+.tiles a { background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 12px 14px; min-height: 82px; text-decoration: none; color: inherit; }
+.tiles h2 { font-size: 1.15rem; margin: 0 0 4px; }
+.tiles span { font-size: .9rem; line-height: 1.3; color: var(--ink-soft); display: block; }
+.topic-stairs { display: flex; height: 92px; margin: 10px 0 6px; overflow-x: auto; scrollbar-width: none; position: relative; }
+.topic-stairs button { flex: 1 0 38px; padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; color: #cdd3ea; font: inherit; cursor: pointer; }
+.topic-stairs i { display: block; width: 100%; height: 5px; flex: none; margin-bottom: 5px; background: #7f8ab5; }
+.topic-stairs .done i { background: #fff; }
+.topic-stairs [aria-pressed='true'] { color: #fff; font-weight: 700; }
+.topic-stairs [aria-pressed='true'] i { background: var(--mark); height: 9px; }
+.goal { margin: 18px 0 16px; }
+.goal p { margin: 0; }
+.goal h2 { font-size: 1.4rem; margin: 2px 0 0; }
+.notice.mark { background: var(--mark); border-color: #e4c93d; color: var(--ink); }
+.notice.mark .row { margin-top: 10px; }
+.plan-head { justify-content: space-between; margin: 22px 0 8px; }
+.plan-head h2 { margin: 0; }
+.plan-steps { list-style: none; margin: 0 0 10px; padding: 0; background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; overflow: hidden; }
+.plan-steps li + li { border-top: 1px solid var(--rule); }
+.plan-step { display: grid; grid-template-columns: 48px 1fr 20px; gap: 12px; align-items: center; width: 100%; min-height: 64px; padding: 10px 14px; border: 0; background: none; color: inherit; font: inherit; line-height: 1.35; text-align: left; cursor: pointer; }
+.plan-step:focus-visible { outline-offset: -3px; }
+.plan-step svg { transition: transform .15s; }
+.plan-step[aria-expanded='true'] svg { transform: rotate(180deg); }
+.plan-min { font-size: .8rem; color: var(--ink-soft); }
+.plan-min b { display: block; font: 700 1.3rem/1 var(--display); color: var(--ink); }
+.plan-name { display: block; font-size: .875rem; font-weight: 700; color: var(--route-ink); }
+.plan-more { padding: 4px 14px 16px; margin: 0; }
+.plan-more .row .btn { flex: 1; }
+label.field.inline { display: flex; align-items: center; justify-content: space-between; }
+label.field.inline input { width: 90px; text-align: center; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips .btn { font-weight: 400; border-color: var(--rule); }
+.plan form { margin: 20px 0; }
+.plan-save { margin: 20px 0; }
+@media (max-width: 860px) {
+  .topbar-mobile { padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: 8px; position: sticky; top: 0; z-index: 15; }
+  .shell-teacher .nav a, .shell-admin .nav a { flex: 1 1 0; min-width: 0; min-height: 48px; justify-content: center; font-size: .875rem; }
+  main.page { padding-top: 18px; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
+@media (display-mode: standalone) { body { overscroll-behavior-y: none; } }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { classPlanJsonSchema, classPlanPrompt, mockClassPlan, readClassPlan, type ClassPlanReply, type ClassPlanRequest } from './class-plan.js';
 import type { Env } from '../env.js';
 
 /**
@@ -29,6 +30,8 @@ export const TeacherGuideSchema = z.object({
   keyQuestions: z.array(z.string().max(500)).max(15).default([]),
   anticipatedDifficulties: z.array(z.string().max(500)).max(15).default([]),
   homework: z.string().max(1000).default(''),
+  /** What each student does that shows the goal of the class was reached. */
+  goalCheck: z.string().max(500).optional(),
 });
 export const EMPTY_TEACHER_GUIDE = { overview: '', preparation: [], boardPlan: '', keyQuestions: [], anticipatedDifficulties: [], homework: '' };
 
@@ -130,6 +133,8 @@ export interface AiAdapter {
   extract(image: { base64: string; mime: string }): Promise<{ text: string; origin: AiOrigin }>;
   draftLesson(req: DraftRequest): Promise<{ draft: LessonDraft; origin: AiOrigin; model: string }>;
   suggestVocab(req: { sourceText: string; level?: string | null; max?: number }): Promise<{ items: VocabSuggestion; origin: AiOrigin }>;
+  /** Proposes a class in the five fixed steps, or changes the current one as the teacher asks. */
+  planClass(req: ClassPlanRequest): Promise<ClassPlanReply & { origin: AiOrigin }>;
   /** Writes a batch of practice exercises at one CEFR level and format. */
   generatePractice(req: PracticeGenerationRequest): Promise<{ items: PracticeItemDraft[]; origin: AiOrigin }>;
   /** Marks one open (written) answer: 0..1, feedback and short strength/weakness labels. */
@@ -372,6 +377,14 @@ function sanitiseSummary(raw: unknown): unknown {
   };
 }
 
+function parseClassPlan(content: string, r: ClassPlanRequest): ClassPlanReply {
+  let raw: unknown;
+  try { raw = parseJsonLoose(content); } catch { throw new AiUnavailableError('The AI returned an invalid class. Try again.'); }
+  const plan = readClassPlan(raw, r);
+  if (!plan) throw new AiUnavailableError('The AI class did not match the expected structure. Try again.');
+  return plan;
+}
+
 export function createOllamaAdapter(env: Env, fetchImpl: typeof fetch = fetch): AiAdapter {
   const call = async (body: unknown) => {
     const res = await fetchImpl(`${env.OLLAMA_URL}/api/chat`, {
@@ -437,6 +450,13 @@ export function createOllamaAdapter(env: Env, fetchImpl: typeof fetch = fetch): 
       const result = VocabSuggestionSchema.safeParse(parsed);
       if (!result.success) throw new AiUnavailableError('The AI vocabulary list did not match the expected structure.');
       return { items: result.data.items.filter((i) => i.term.trim()), origin: 'ollama' };
+    },
+    async planClass(r) {
+      const content = await call({
+        model: env.OLLAMA_TEXT_MODEL, stream: false, think: false, format: classPlanJsonSchema,
+        options: { temperature: 0.4 }, messages: [{ role: 'user', content: classPlanPrompt(r) }],
+      });
+      return { ...parseClassPlan(content, r), origin: 'ollama' };
     },
     async generatePractice(r) {
       const content = await call({
@@ -608,6 +628,10 @@ export function createOpenRouterAdapter(env: Env, fetchImpl: typeof fetch = fetc
       const result = VocabSuggestionSchema.safeParse(parsed);
       if (!result.success) throw new AiUnavailableError('The AI vocabulary list did not match the expected structure.');
       return { items: result.data.items.filter((i) => i.term.trim()), origin: 'openrouter' };
+    },
+    async planClass(r) {
+      const content = await chat(env.OPENROUTER_TEXT_MODEL, [{ role: 'user', content: classPlanPrompt(r) }], { name: 'class_plan', schema: classPlanJsonSchema });
+      return { ...parseClassPlan(content, r), origin: 'openrouter' };
     },
     async generatePractice(r) {
       const content = await chat(env.OPENROUTER_TEXT_MODEL, [{ role: 'user', content: practicePrompt(r) }], { name: 'practice_batch', schema: practiceBatchJsonSchema });
@@ -802,6 +826,9 @@ export function createMockAdapter(): AiAdapter {
       const sentence = (w: string) => r.sourceText.split(/(?<=[.!?\n])/).map((x) => x.trim()).find((x) => x.toLowerCase().includes(w)) ?? null;
       return { origin: 'mock', items: picked.map((term) => ({ term, partOfSpeech: null, meaning: null, example: sentence(term) })) };
     },
+    async planClass(r) {
+      return { ...mockClassPlan(r), origin: 'mock' };
+    },
     async generatePractice(r) {
       return { origin: 'mock', items: mockPracticeItems(r) };
     },
@@ -849,6 +876,7 @@ export function createManualAdapter(): AiAdapter {
     extract: off,
     draftLesson: off,
     suggestVocab: off,
+    planClass: off,
     generatePractice: off,
     evaluatePracticeAnswer: off,
     summarisePractice: off,

@@ -1,9 +1,10 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { AiUnavailableError } from '../ai/adapter.js';
+import { ClassPlanSchema } from '../ai/class-plan.js';
 import { ctx } from '../auth/context.js';
 import { HttpError, badRequest } from '../lib/errors.js';
-import { optText, parse } from '../lib/validate.js';
+import { optText, parse, reqText } from '../lib/validate.js';
 import { getMaterial } from './materials.js';
 
 export const aiRoutes: FastifyPluginAsync = async (app) => {
@@ -12,6 +13,25 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
   app.get('/status', async (req) => {
     ctx(req, 'admin', 'teacher');
     return ai.status();
+  });
+
+  /** Proposes or changes a class in five steps. Nothing is stored: the teacher saves it as a lesson. */
+  app.post('/class-plan', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    ctx(req, 'teacher', 'admin');
+    const body = parse(z.object({
+      topic: reqText(200, 'Topic'),
+      goal: optText(2000),
+      level: optText(40),
+      totalMinutes: z.number().int().min(20).max(600),
+      request: optText(1000),
+      current: ClassPlanSchema.nullable().optional().transform((v) => v ?? null),
+    }), req.body);
+    try {
+      return await ai.planClass(body);
+    } catch (e) {
+      if (e instanceof AiUnavailableError) throw new HttpError(503, 'ai_unavailable', `${e.message} You can still write the class yourself.`);
+      throw e;
+    }
   });
 
   /** Returns an unsaved proposal. Nothing is stored until the teacher reviews it and saves. */
