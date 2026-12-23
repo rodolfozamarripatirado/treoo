@@ -482,3 +482,10 @@ label.field.inline input { width: 90px; text-align: center; }
 .catch-line { margin: 16px 0 0; } .catch-line a { display: inline-block; padding: 10px 0; font-weight: 700; } .goal-wide .catch-line { margin: 0 0 6px; }
 .plan-goal::first-letter { text-transform: uppercase; }
 .phone > .field + .btn { margin-top: 14px; }
+@media (max-width: 860px) {
+  .data th, .data td { padding: 10px 9px; }
+  .answers thead { display: none; } .answers, .answers tbody, .answers tr, .answers td { display: block; }
+  .answers tr { padding: 12px 14px; border-top: 1px solid var(--rule); } .answers tr:first-child { border-top: 0; }
+  .answers td { padding: 2px 0; border: 0; } .answers td:first-child { color: var(--ink-soft); }
+}
+@media (max-width: 860px) { .data .meter { display: none; } }

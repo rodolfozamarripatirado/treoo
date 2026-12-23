@@ -16,7 +16,7 @@ export interface AiTask<T> {
 export const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 
 export const isSpanish = (text: string) => /[ñ¿¡]/i.test(text)
-  || /\b(el|la|los|las|una|que|quiero|clase|clases|manana|hoy|como|esta|para|prepara|preparame|califica|alumnos?|empezar|vino|falto|tarde|tarea|vimos|necesito|con)\b/.test(plain(text));
+  || /\b(el|la|los|las|una|que|quiero|clase|clases|manana|hoy|como|esta|para|prepara|preparame|califica|alumnos?|empezar|vino|falto|tarde|tarea|vimos|necesito|con|no entiendo|ayuda|ayudame|puedes)\b/.test(plain(text));
 
 // ---------- What does the teacher need? ----------
 

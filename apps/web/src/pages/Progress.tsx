@@ -11,6 +11,7 @@ const Meter = ({ v }: { v: number | null }) => v == null ? <span className="mute
 
 export function Progress() {
   const { me } = useSession();
+  const admin = me?.active?.role === 'admin';
   const { data, error } = useLoad(() => api<Row[]>('/progress/overview'), []);
   return (
     <>
@@ -18,9 +19,9 @@ export function Progress() {
       <ErrorNote msg={error} />
       {!data ? <Loading /> : data.length === 0 ? <p className="muted">No groups yet.</p> : (
         <div className="table-wrap"><table className="data">
-          <thead><tr><th>Group</th><th>Teacher</th><th>Students</th><th>Classes taught</th><th>Attendance</th><th>Task average</th></tr></thead>
+          <thead><tr><th>Group</th>{admin && <th>Teacher</th>}<th>Students</th><th>Classes taught</th><th>Attendance</th><th>Task average</th></tr></thead>
           <tbody>{data.map((g) => (
-            <tr key={g.id}><td><Link to={`/groups/${g.id}`}>{g.name}</Link>{g.level && <span className="muted small"> {g.level}</span>}</td><td>{g.teacherName ?? '—'}</td><td>{g.students}</td><td>{g.classesDelivered}</td><td><Meter v={g.attendanceRate} /></td><td><Meter v={g.avgScore} /></td></tr>
+            <tr key={g.id}><td><Link to={`/groups/${g.id}`}>{g.name}</Link>{g.level && <span className="muted small"> {g.level}</span>}</td>{admin && <td>{g.teacherName ?? '—'}</td>}<td>{g.students}</td><td>{g.classesDelivered}</td><td><Meter v={g.attendanceRate} /></td><td><Meter v={g.avgScore} /></td></tr>
           ))}</tbody>
         </table></div>
       )}

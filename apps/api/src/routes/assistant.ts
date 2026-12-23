@@ -8,7 +8,7 @@ import { appUser, assignment, attempt, classSession, enrollment, exercise, stude
 import { getManagedGroup } from '../lib/access.js';
 import { HttpError, badRequest, notFound } from '../lib/errors.js';
 import { hiderFor } from '../lib/privacy.js';
-import { academyTimeZone } from '../lib/schedule.js';
+import { academyTimeZone, localToday } from '../lib/schedule.js';
 import { parse, reqText, uuidParam } from '../lib/validate.js';
 
 type ClassRow = { id: string; groupId: string; groupName: string; lessonId: string | null; day: string; startTime: string | null };
@@ -73,7 +73,9 @@ export const assistantRoutes: FastifyPluginAsync = async (app) => {
           : answer(say('You have no class scheduled.', 'No tienes clases programadas.'), '/classes#new', say('Schedule a class', 'Programar una clase'));
       }
       case 'close': {
-        const s = (await openClasses(c, 'begun'))[0];
+        const day = localToday(await academyTimeZone(db, c.academyId));
+        // A class taught a little before its time counts too.
+        const s = (await openClasses(c, 'begun'))[0] ?? (await openClasses(c, 'next')).find((x) => x.day === day);
         return s ? answer(say(`I’ll write that up for ${s.groupName}. You check it before it’s saved.`, `Lo anoto para ${s.groupName}. Tú lo revisas antes de guardar.`), `/classes/${s.id}/close`, say('Check it', 'Revisar'))
           : answer(say('Every class you have taught is already closed.', 'Ya cerraste todas las clases que diste.'), '/classes', say('See my classes', 'Ver mis clases'));
       }

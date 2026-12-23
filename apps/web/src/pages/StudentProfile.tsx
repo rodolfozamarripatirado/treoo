@@ -128,7 +128,7 @@ export function StudentProfile() {
 
       <h2 style={{ marginTop: 24 }}>Recent answers</h2>
       {data.recent.length === 0 ? <p className="muted">No answers yet.</p> : (
-        <div className="table-wrap"><table className="data"><thead><tr><th>Question</th><th>Answer</th><th>Score</th><th>Feedback</th></tr></thead><tbody>
+        <div className="table-wrap"><table className="data answers"><thead><tr><th>Question</th><th>Answer</th><th>Score</th><th>Feedback</th></tr></thead><tbody>
           {data.recent.map((r) => <tr key={r.id}><td>{r.prompt}</td><td>{show(r)}</td><td>{(r.teacherScore ?? r.autoScore) == null ? <span className="pill draft">To mark</span> : `${r.teacherScore ?? r.autoScore}/${r.points}`}</td><td>{r.feedback ?? '—'}</td></tr>)}
         </tbody></table></div>
       )}

@@ -14,7 +14,7 @@ export function LessonPreview() {
     <>
       <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
         <Link className="back" to={`/lessons/${id}`}>Back to editor</Link>
-        <span className="muted small">Preview of saved revision {data.revision}. Not visible to students.</span>
+        <span className="muted small">Only you can see this.</span>
       </div>
       <div className="sheet"><LessonBody lesson={data} showNotes /></div>
     </>

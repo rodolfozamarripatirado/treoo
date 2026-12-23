@@ -68,6 +68,16 @@ describe('teacher assistant', () => {
     expect(plan.origin).toBe('mock');
     expect(await ask('Plan a class about food', manual)).toMatchObject({ origin: null, to: expect.stringContaining('about=food') });
     expect((await ask('Book a flight')).to).toBeNull();
+    expect((await ask('No entiendo')).reply).toMatch(/^Puedo/);
+  });
+
+  it('closes the class of today even when it was taught before its time', async () => {
+    await db.execute(sql`update treoo.class_session s set status = 'delivered' from treoo.student_group g, treoo.app_user t
+      where g.id = s.group_id and t.id = g.teacher_id and t.email = 'ana@northbridge.demo' and s.status = 'planned' and s.scheduled_on < current_date`);
+    const s = (await db.execute<{ id: string }>(sql`update treoo.class_session set scheduled_on = (now() at time zone a.timezone)::date, start_time = '23:58', end_time = '23:59'
+      from treoo.academy a where a.id = class_session.academy_id and class_session.id = (select s.id from treoo.class_session s join treoo.student_group g on g.id = s.group_id
+      join treoo.app_user t on t.id = g.teacher_id where t.email = 'ana@northbridge.demo' and s.status = 'planned' order by s.scheduled_on limit 1) returning class_session.id`)).rows[0]!;
+    expect((await ask('Mei was absent today')).to).toBe(`/classes/${s.id}/close`);
   });
 
   it('never reaches students of other teachers and refuses students', async () => {

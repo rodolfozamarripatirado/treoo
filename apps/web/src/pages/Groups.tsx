@@ -110,7 +110,7 @@ export function GroupDetail() {
           {g.data.students.length === 0 && <p className="muted">No students enrolled yet.</p>}
           {g.data.students.map((s) => (
             <div key={s.id} className="row" style={{ justifyContent: 'space-between' }}>
-              <span><Link to={`/students/${s.id}`}>{s.displayName}</Link> <span className="muted small">{s.email}</span></span>
+              <span><Link to={`/students/${s.id}`}>{s.displayName}</Link>{isAdmin && <span className="muted small"> {s.email}</span>}</span>
               {isAdmin && <button className="btn quiet" onClick={() => act(() => api(`/groups/${id}/students/${s.id}`, { method: 'DELETE' }), 'Student removed')}>Remove</button>}
             </div>
           ))}
@@ -137,14 +137,14 @@ export function GroupDetail() {
 
       {coverage.data && coverage.data.total > 0 && (
         <section className="sheet stack" style={{ marginTop: 20 }}>
-          <div className="row" style={{ justifyContent: 'space-between' }}><h2 style={{ margin: 0 }}>Curriculum coverage, {coverage.data.level}{coverage.data.plan ? `, version ${coverage.data.plan.version}` : ''}</h2><span className="pill ready">{coverage.data.taught} of {coverage.data.total} topics taught</span></div>
+          <div className="row" style={{ justifyContent: 'space-between' }}><h2 style={{ margin: 0 }}>Course topics{isAdmin && `, ${coverage.data.level}${coverage.data.plan ? `, version ${coverage.data.plan.version}` : ''}`}</h2><span className="pill ready">{coverage.data.taught} of {coverage.data.total} topics taught</span></div>
           <div className="meter"><span style={{ width: `${(100 * coverage.data.taught) / coverage.data.total}%` }} /></div>
           {coverage.data.units.map((u) => (
             <div key={u.id}><h3 style={{ margin: '10px 0 4px' }}>{u.title}</h3>
               {u.topics.map((t) => <div key={t.id} className={`coverage-topic ${t.taught ? 'done' : ''}`}><span><strong>{t.title}</strong>{t.objective && <span className="muted small"> {t.objective}</span>}</span><span className="muted small">{t.taught ? `last taught ${fmtDate(t.taught.lastTaught)}` : 'not yet'}</span></div>)}
             </div>
           ))}
-          <p className="muted small" style={{ margin: 0 }}>Required topics only. A topic counts as taught when a class marked as taught used a lesson linked to it. Cancelled classes never count.</p>
+          <p className="muted small" style={{ margin: 0 }}>A topic counts as taught once you close a class that used it.</p>
         </section>
       )}
 
