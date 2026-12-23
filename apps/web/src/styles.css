@@ -414,12 +414,16 @@ label.field.inline input { width: 90px; text-align: center; }
   .shell-teacher .rail { display: none; }
   .shell-teacher .topbar-mobile { background: var(--route); }
   .shell-teacher main.page { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
-  .shell-teacher .savebar { bottom: 0; }
+  .shell-teacher .savebar { bottom: 0; flex-wrap: nowrap; }
+  .shell-teacher .savebar .savestate { flex: 1; }
   .shell-teacher .btn, .teach .btn { min-height: 50px; border-radius: 16px; font-size: 1.05rem; }
   .shell-teacher .btn:not(.primary):not(.quiet):not(.danger), .teach .btn:not(.primary):not(.quiet) { border: 2px solid #b9c3ee; }
   .shell-teacher input, .shell-teacher select, .shell-teacher textarea { border-radius: 14px; }
 }
-.stack > .pill { justify-self: start; }
+.stack > .pill, .talk > .pill { justify-self: start; }
+.list-link > .pill { justify-self: end; align-self: start; }
+.phone > h1 + .btn, .phone > h1 + .stack { margin-top: 14px; }
+.use-lesson { margin-bottom: 16px; }
 @media (max-width: 860px) {
   .plan-save { position: sticky; bottom: 0; background: #fff; margin: 0 0 8px; padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); z-index: 4; }
 }

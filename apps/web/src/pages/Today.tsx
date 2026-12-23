@@ -75,9 +75,9 @@ export function Today() {
 
         {data.toPublish.length > 0 && (
           <section className="sheet stack">
-            <h2 style={{ margin: 0 }}>Taught but not published</h2>
+            <h2 style={{ margin: 0 }}>Not shared with students yet</h2>
             {data.toPublish.map((s) => <Link key={s.id} className="today-row" to={`/classes/${s.id}`}><span>{fmtDate(s.scheduledOn)}, {s.groupName}<span className="muted small"> {s.topic}</span></span></Link>)}
-            <p className="muted small" style={{ margin: 0 }}>Students only see a class after you publish it.</p>
+            <p className="muted small" style={{ margin: 0 }}>Students only see a class after you share it.</p>
           </section>
         )}
 

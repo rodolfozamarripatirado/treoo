@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, fmtDate, type Group } from '../api';
 import { ErrorNote, Loading } from '../components/ui';
-import { useLoad, useSession } from '../session';
+import { lastGroup, useLoad, useSession } from '../session';
 
 interface Report {
   school: string; teacher: string | null; group: { id: string; name: string; level: string | null }; from: string; to: string;
@@ -15,17 +15,17 @@ const day = (d: string) => fmtDate(d, { day: 'numeric', month: 'short' });
 const PERIODS = [[7, '7 days'], [14, '14 days'], [30, '30 days']] as const;
 
 const studentLine = (r: Report, s: Report['students'][number]) => [
-  s.taken ? `came to ${s.came} of ${s.taken}` : 'no attendance recorded',
+  s.taken ? `Came to ${s.came} of ${s.taken} classes` : 'No attendance recorded',
   // Zeros for everybody only mean that the teacher does not record goals.
-  r.course.total && r.students.some((x) => x.goalsReached) ? `${s.goalsReached} of ${r.course.total} goals` : '',
-  s.tasks ? `${s.tasksDone} of ${s.tasks} tasks${s.score == null ? '' : `, ${s.score}%`}` : '',
-].filter(Boolean).join('; ');
+  r.course.total && r.students.some((x) => x.goalsReached) ? `${s.goalsReached} of ${r.course.total} goals reached` : '',
+  s.tasks ? `${s.tasksDone} of ${s.tasks} tasks done${s.score == null ? '' : `, average ${s.score}%`}` : '',
+].filter(Boolean).join('. ');
 
 const asText = (r: Report, comment: string) => [
   `${r.group.name}: ${day(r.from)} to ${day(r.to)}`, [r.teacher, r.school].filter(Boolean).join(', '),
   r.course.total ? `Course: ${r.course.taught} of ${r.course.total} topics taught` : '',
   `\nClasses\n${r.classes.map((c) => `- ${day(c.date)}: ${c.topic ?? 'No topic'}${c.taken ? `, ${c.came} of ${c.taken} came` : ''}${c.homework ? ', homework sent' : ''}`).join('\n')}`,
-  `\nStudents\n${r.students.map((s) => `- ${s.name}: ${studentLine(r, s)}${s.newGoals.length ? `. New: ${s.newGoals.join(', ')}` : ''}`).join('\n')}`,
+  `\nStudents\n${r.students.map((s) => `- ${s.name}: ${studentLine(r, s)}${s.newGoals.length ? `. New goals: ${s.newGoals.join(', ')}` : ''}`).join('\n')}`,
   comment.trim() && `\nComments\n${comment.trim()}`,
 ].filter(Boolean).join('\n');
 
@@ -34,7 +34,7 @@ export function SchoolReport() {
   const { me } = useSession();
   const [params, setParams] = useSearchParams();
   const groups = useLoad(async () => (await api<Group[]>('/groups')).filter((g) => me?.active?.role === 'admin' || g.teacherId === me?.user.id), []);
-  const asked = params.get('group');
+  const asked = params.get('group') ?? lastGroup.get();
   const groupId = groups.data?.find((g) => g.id === asked)?.id ?? groups.data?.[0]?.id ?? '';
   const days = PERIODS.find(([n]) => String(n) === params.get('days'))?.[0] ?? 14;
   const set = (k: string, v: string) => setParams((p) => { const q = new URLSearchParams(p); q.set(k, v); return q; }, { replace: true });
@@ -72,7 +72,7 @@ export function SchoolReport() {
             <h3>Classes</h3>
             <ul>{r.classes.map((c) => <li key={c.id}><strong>{day(c.date)}. {c.topic ?? 'No topic'}</strong><span>{[c.taken ? `${c.came} of ${c.taken} came` : 'no attendance', c.homework ? 'homework sent' : ''].filter(Boolean).join(', ')}</span></li>)}</ul>
             <h3>Students</h3>
-            <ul>{r.students.map((s) => <li key={s.id}><strong>{s.name}</strong><span>{studentLine(r, s)}</span>{s.newGoals.length > 0 && <span>New: {s.newGoals.join(', ')}</span>}</li>)}</ul>
+            <ul>{r.students.map((s) => <li key={s.id}><strong>{s.name}</strong><span>{studentLine(r, s)}</span>{s.newGoals.length > 0 && <span>New goals: {s.newGoals.join(', ')}</span>}</li>)}</ul>
             {comment.trim() && <div className="print-only"><h3>Comments</h3><p>{comment}</p></div>}
           </article>
           <div className="stack no-print">

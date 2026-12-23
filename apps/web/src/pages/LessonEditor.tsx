@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError, api, fmtDate, saveWithRetry, type Activity, type Exercise, type Lesson, type Material, type TeacherGuide } from '../api';
-import { AiPill, Dialog, ErrorNote, Loading, RouteBar, useToast } from '../components/ui';
+import { AiPill, Dialog, ErrorNote, Fold, Loading, RouteBar, useToast } from '../components/ui';
 import { ExerciseEditor, ExerciseSummary, type ExerciseDraft } from '../components/Exercises';
 import { VocabEditor, type Word } from '../components/Vocab';
+import { useSession } from '../session';
 
 const KINDS = ['warm-up', 'presentation', 'controlled practice', 'freer practice', 'speaking', 'listening', 'reading', 'writing', 'review', 'homework'];
 
@@ -61,6 +62,7 @@ export function LessonEditor() {
   const { id } = useParams();
   const isNew = !id;
   const nav = useNavigate();
+  const { me } = useSession();
   const loc = useLocation();
   const [params] = useSearchParams();
   const { toast, node } = useToast();
@@ -184,7 +186,7 @@ export function LessonEditor() {
           <h1>{isNew ? (incoming ? 'Review the proposal' : 'New lesson') : form.title || 'Untitled lesson'}</h1>
           <div className="row muted small">
             {incoming && <AiPill origin={incoming.origin} />}
-            {lesson && <><AiPill origin={lesson.aiOrigin} /><span>Revision {lesson.revision}, saved {fmtDate(lesson.updatedAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></>}
+            {lesson && <><AiPill origin={lesson.aiOrigin} /><span>Saved {fmtDate(lesson.updatedAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></>}
           </div>
         </div>
         <div className="row">
@@ -193,8 +195,9 @@ export function LessonEditor() {
           {!isNew && <button className="btn quiet" onClick={async () => { try { const r = await api<{ id: string }>(`/lessons/${id}/duplicate`, { method: 'POST' }); toast('Copy created'); nav(`/lessons/${r.id}`); } catch (e) { setError((e as Error).message); } }}>Duplicate</button>}
         </div>
       </div>
-      {incoming && <div className="notice info"><p>This is an unsaved proposal{incoming.origin === 'mock' ? ' from simulated AI' : ` from ${incoming.model}`}. Change anything you like — nothing is stored until you save, and saving never publishes to students.</p>{incoming.draft.exercises && incoming.draft.exercises.length > 0 && <p>{incoming.checked === false ? 'The exercise answers were not double-checked. Read each one carefully.' : 'The AI can be wrong. Read the exercise answers before you use them.'}</p>}</div>}
+      {incoming && <div className="notice info"><p>Change anything you like, then save it. Your students don’t see it.</p>{incoming.draft.exercises && incoming.draft.exercises.length > 0 && <p>{incoming.checked === false ? 'The exercise answers were not double-checked. Read each one carefully.' : 'The AI can be wrong. Read the exercise answers before you use them.'}</p>}</div>}
       <div ref={errorRef}><ErrorNote msg={error ?? fieldErr} /></div>
+      {!isNew && !dirty && me?.active?.role === 'teacher' && <Link className="btn use-lesson" to="/classes" state={{ use: { id, title: form.title } }}>Use it in a class</Link>}
 
       <div className={`editor ${material ? 'with-source' : ''} ${showEditor ? 'show-editor' : ''}`}>
         {material && (
@@ -209,6 +212,8 @@ export function LessonEditor() {
         <div className="stack edit-pane">
           <section className="sheet stack">
             <label className="field">Title<input value={form.title} aria-invalid={!!fieldErr && !form.title.trim()} onChange={(e) => set('title', e.target.value)} placeholder="Required to save" /></label>
+          </section>
+          <Fold title="Goal, topic and level">
             <div className="grid-2">
               <label className="field">Topic<input value={form.topic} onChange={(e) => set('topic', e.target.value)} placeholder="e.g. Present Perfect" /></label>
               <label className="field">Level<input value={form.level} onChange={(e) => set('level', e.target.value)} placeholder="e.g. B1+" /></label>
@@ -224,7 +229,7 @@ export function LessonEditor() {
             )}
             <label className="field">Objective<textarea rows={2} value={form.objective} onChange={(e) => set('objective', e.target.value)} /></label>
             <label className="field">Methodology<input value={form.methodology} onChange={(e) => set('methodology', e.target.value)} /></label>
-          </section>
+          </Fold>
 
           <section>
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
@@ -258,15 +263,14 @@ export function LessonEditor() {
             <button className="btn" onClick={() => set('activities', [...form.activities, { key: key(), kind: null, title: '', instructions: '', durationMinutes: null, durationText: '' }])}>Add activity</button>
           </section>
 
-          <section className="sheet stack">
-            <h2 style={{ margin: 0 }}>Teacher guide</h2>
-            <p className="muted small" style={{ margin: 0 }}>Guidelines for teaching this class. Private: never shown to students or on the projector.</p>
+          <Fold title="Teacher guide">
+            <p className="muted small" style={{ margin: 0 }}>Private: never shown to students or on the projector.</p>
             {GUIDE_LABELS.map(({ field, label, hint, lines }) => (
               <label key={field} className="field">{label} {hint && <span className="hint">{hint}</span>}
                 <textarea rows={field === 'overview' || field === 'boardPlan' ? 3 : 2} value={form.teacherGuide[field]} onChange={(e) => set('teacherGuide', { ...form.teacherGuide, [field]: e.target.value })} placeholder={lines ? 'One item per line' : ''} />
               </label>
             ))}
-          </section>
+          </Fold>
 
           <section className="sheet stack">
             <label className="field">Teacher notes <span className="hint">Private. Never shown to students or on the projector.</span><textarea rows={3} value={form.notes} onChange={(e) => set('notes', e.target.value)} /></label>
