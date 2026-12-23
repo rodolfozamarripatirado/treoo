@@ -31,6 +31,7 @@ export function ClassTools() {
             <Link className="t-prepare" to={`${base}?tool=board`}><svg viewBox="0 0 64 48" aria-hidden="true"><rect x="4" y="4" width="56" height="36" rx="5" fill="#fff" /><path d="M13 28c5-14 9-14 11-4s6 8 9 0 7-9 18-4" /></svg>Board</Link>
             <Link className="t-teach" to={`${base}?tool=timer`}><svg viewBox="0 0 64 48" aria-hidden="true"><circle cx="32" cy="27" r="18" fill="#fff" /><path d="M32 17v10l7 5M27 4h10M32 4v5" /></svg>Timer</Link>
             <Link className="t-students" to={`${base}?tool=pairs`}><svg viewBox="0 0 64 48" aria-hidden="true"><circle cx="21" cy="15" r="8" fill="#fff" /><circle cx="43" cy="15" r="8" fill="#fff" /><path d="M7 43c0-19 28-19 28 0M29 43c0-19 28-19 28 0" /></svg>Pairs</Link>
+            <Link className="t-mark" to={`/classes/${id}/quiz`}><svg viewBox="0 0 64 48" aria-hidden="true"><path d="M10 5h44a5 5 0 015 5v20a5 5 0 01-5 5H34l-11 9v-9H10a5 5 0 01-5-5V10a5 5 0 015-5z" fill="#fff" /><path d="M26 15c1-7 13-6 12 1 0 4-6 4-6 8M32 29v.2" /></svg>Quiz</Link>
           </nav>
         </>}
       {data && error && <p className="muted" role="status">No connection. Trying again…</p>}

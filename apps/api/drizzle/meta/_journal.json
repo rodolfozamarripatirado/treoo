@@ -106,6 +106,13 @@
       "when": 1798054281370,
       "tag": "0015_class_live",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798055100000,
+      "tag": "0016_class_quiz",
+      "breakpoints": true
     }
   ]
 }
