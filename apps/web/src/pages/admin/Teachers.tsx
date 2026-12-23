@@ -18,7 +18,7 @@ export function Teachers() {
               <span><b>{t.groups}</b>{t.groups === 1 ? 'group' : 'groups'}</span>
               <span><b>{t.students}</b>{t.students === 1 ? 'student' : 'students'}</span>
               <span><b>{hours(t.minutes)}</b>this month</span>
-              <span><b>{points(t.growth)}</b>student progress</span>
+              <span><b>{points(t.growth)}</b>points of progress</span>
             </span>
           </Link>
         ))}</div>

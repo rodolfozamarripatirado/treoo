@@ -55,7 +55,7 @@ export const academyRoutes: FastifyPluginAsync = async (app) => {
     const c = ctx(req);
     return db.select({ id: site.id, name: site.name, address: site.address,
       hasLocation: sql<boolean>`(${site.latitude} is not null and ${site.longitude} is not null)`, checkInRadiusM: site.checkInRadiusM,
-      groups: sql<number>`(select count(*)::int from treoo.student_group g where g.site_id = ${site.id})` })
+      groups: sql<number>`(select count(*)::int from treoo.student_group g where g.site_id = "site"."id")` })
       .from(site).where(eq(site.academyId, c.academyId)).orderBy(asc(site.name));
   });
   app.post('/sites', async (req, reply) => {

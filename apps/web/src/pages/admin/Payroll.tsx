@@ -11,7 +11,7 @@ interface Pay {
   status: 'open' | 'approved' | 'paid'; approvedAt: string | null; approvedBy: string | null; paidAt: string | null; liveTotalCents: number; changedSince: boolean;
 }
 const CURRENCIES = ['EUR', 'USD', 'GBP', 'MXN', 'COP', 'ARS', 'CLP', 'PEN', 'BRL', 'CAD'];
-const STEPS = [['open', 'Check hours'], ['approved', 'Approve'], ['paid', 'Paid']] as const;
+const STEPS = [['open', 'Check hours'], ['approved', 'Approve'], ['paid', 'Pay']] as const;
 
 export function Payroll() {
   const now = new Date().toISOString().slice(0, 7);
@@ -19,11 +19,13 @@ export function Payroll() {
   const { data: p, error, reload } = useLoad(() => api<Pay>(`/staff/payroll?month=${month}`), [month]);
   const [adding, setAdding] = useState<Line | null>(null);
   const [approving, setApproving] = useState(false);
+  const [paying, setPaying] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const { toast, node } = useToast();
   const act = async (fn: () => Promise<unknown>, msg: string) => { setErr(null); try { await fn(); toast(msg); } catch (e) { setErr((e as Error).message); } finally { reload(); } };
   const ready = p && p.month === month ? p : null;
-  const at = ready ? ['open', 'approved', 'paid'].indexOf(ready.status) : 0;
+  // The step that comes next: an approved month waits for its payment.
+  const at = ready ? { open: 0, approved: 2, paid: 3 }[ready.status] : 0;
   const issues = ready?.lines.filter((l) => l.warnings.length).length ?? 0;
   const approve = () => api(`/staff/payroll/${month}/approve`, { body: { totalCents: ready!.totalCents } });
 
@@ -34,10 +36,10 @@ export function Payroll() {
       {!ready ? !error && <Loading /> : <>
         <section className="pay-top">
           <div><span>Total before tax</span><strong>{money(ready.totalCents, ready.currency)}</strong><span>{count(ready.lines.filter((l) => l.totalCents).length, 'teacher')}</span></div>
-          <ol className="steps3">{STEPS.map(([k, text], i) => <li key={k} className={i < at || ready.status === 'paid' ? 'done' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}>{text}</li>)}</ol>
+          <ol className="steps3">{STEPS.map(([k, text], i) => <li key={k} className={i < at ? 'done' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}>{text}</li>)}</ol>
           <div className="row">
             {ready.status === 'open' && <button className="btn go" disabled={!ready.lines.length} onClick={() => setApproving(true)}>Approve {monthName(month, false)}</button>}
-            {ready.status === 'approved' && <><button className="btn go" onClick={() => act(() => api(`/staff/payroll/${month}/paid`, { method: 'POST' }), 'Marked as paid')}>Mark as paid</button><button className="btn ghost" onClick={() => act(() => api(`/staff/payroll/${month}/reopen`, { method: 'POST' }), 'Open for changes')}>Reopen</button></>}
+            {ready.status === 'approved' && <><button className="btn go" onClick={() => setPaying(true)}>Mark as paid</button><button className="btn ghost" onClick={() => act(() => api(`/staff/payroll/${month}/reopen`, { method: 'POST' }), 'Open for changes')}>Reopen</button></>}
             {ready.status === 'paid' && <span>Paid on {fmtDate(ready.paidAt!, { day: 'numeric', month: 'long' })}</span>}
           </div>
         </section>
@@ -53,7 +55,7 @@ export function Payroll() {
                   return <div key={n}><span>{i.label}{a && <button className="link" onClick={() => act(() => api(`/staff/payroll/adjustments/${a.id}`, { method: 'DELETE' }), 'Removed')}>Remove</button>}</span><span>{money(i.amountCents, ready.currency)}</span></div>;
                 })}
                 {!l.items.length && <div className="muted">Nothing to pay</div>}
-                {l.warnings.map((w) => <p key={w} className="warn-line">{w}</p>)}
+                {l.warnings.map((w) => <p key={w} className="warn-line">{w}{ready.status === 'open' && (/confirmed/.test(w) ? <> <Link to="/attendance">Confirm classes</Link></> : /No pay agreed/.test(w) ? <> <Link to={`/teachers/${l.teacherId}`}>Set pay</Link></> : null)}</p>)}
               </div>
               <strong className="num">{money(l.totalCents, ready.currency)}</strong>
               {ready.status === 'open' ? <button className="btn quiet" onClick={() => setAdding(l)} aria-label={`Add amount for ${l.teacherName}`}>Add amount</button> : <span />}
@@ -62,7 +64,7 @@ export function Payroll() {
         </section>
         <div className="row foot">
           <a className="btn" href={`/api/staff/payroll?month=${month}&format=csv`}>Download for Excel</a>
-          <label className="row small">Currency <select style={{ width: 'auto' }} value={ready.currency} disabled={ready.status !== 'open'} onChange={(e) => act(() => api('/staff/settings', { method: 'PUT', body: { currency: e.target.value } }), 'Currency saved')}>{[...new Set([ready.currency, ...CURRENCIES])].map((c) => <option key={c}>{c}</option>)}</select></label>
+          <label className="row small">Currency <select style={{ width: 'auto' }} value={ready.currency} disabled={ready.status !== 'open'} onChange={(e) => act(() => api('/staff/settings', { method: 'PUT', body: { currency: e.target.value } }), 'Currency saved. Amounts are not converted')}>{[...new Set([ready.currency, ...CURRENCIES])].map((c) => <option key={c}>{c}</option>)}</select></label>
           <span className="muted small">Hours come from classes marked as taught. Treoo does not calculate taxes.</span>
         </div>
         <Dialog open={approving} onClose={() => setApproving(false)} label="Approve payroll">
@@ -70,6 +72,11 @@ export function Payroll() {
             <p>The amounts stay fixed. You can reopen the month until you mark it as paid.</p>
             {month === now && <p>This month is not over. Classes taught from now on will not be included.</p>}
             {issues > 0 && <p><b>{count(issues, 'teacher has', 'teachers have')} something to check.</b> You can still approve.</p>}
+          </DialogForm>
+        </Dialog>
+        <Dialog open={paying} onClose={() => setPaying(false)} label="Mark as paid">
+          <DialogForm title={`Did you pay ${monthName(month)}?`} action="Yes, mark as paid" onClose={() => setPaying(false)} onSubmit={async () => { await api(`/staff/payroll/${month}/paid`, { method: 'POST' }); setPaying(false); reload(); toast('Marked as paid'); }}>
+            <p>Treoo does not send money. This only records that you paid {money(ready.totalCents, ready.currency)}, and it cannot be undone.</p>
           </DialogForm>
         </Dialog>
         <Dialog open={!!adding} onClose={() => setAdding(null)} label="Add an amount">{adding && <Amount line={adding} month={month} currency={ready.currency} onClose={() => setAdding(null)} onDone={() => { setAdding(null); reload(); toast('Amount added'); }} />}</Dialog>

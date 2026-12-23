@@ -10,7 +10,7 @@ export interface TeacherStats {
 }
 
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-export const hours = (min: number) => `${Math.round(min / 6) / 10} h`;
+export const hours = (min: number) => `${Math.round(min / 0.6) / 100} h`;
 export const money = (cents: number, currency: string) => new Intl.NumberFormat('en-IE', { style: 'currency', currency }).format(cents / 100);
 export const points = (n: number | null) => (n === null ? '—' : `${n > 0 ? '+' : ''}${n}`);
 export const monthName = (m: string, year = true) => new Date(`${m}-15T12:00:00`).toLocaleDateString('en-GB', year ? { month: 'long', year: 'numeric' } : { month: 'short' });
@@ -18,8 +18,8 @@ export const shiftMonth = (m: string, n: number) => { const [y, k] = m.split('-'
 /** "18", "18.5" or "18,50" to cents; null when it is not an amount. */
 export const toCents = (v: string) => { const t = v.trim().replace(',', '.'); return /^\d+(\.\d{1,2})?$/.test(t) ? Math.round(Number(t) * 100) : null; };
 
-/** What the academy's own class observations say, in one word. */
-export const levelOf = (avg: number | null) => avg === null ? 'Not observed yet' : avg >= 4.5 ? 'Outstanding' : avg >= 3.5 ? 'Solid' : avg >= 2.5 ? 'Growing' : 'Needs support';
+/** What the school's own class evaluations say, in one word. */
+export const levelOf = (avg: number | null) => avg === null ? 'Not evaluated yet' : avg >= 4.5 ? 'Outstanding' : avg >= 3.5 ? 'Solid' : avg >= 2.5 ? 'Growing' : 'Needs support';
 export const STATUS: Record<string, string> = { active: 'Active', on_leave: 'On leave', ended: 'Left' };
 
 const TINTS = ['#a9dcff', '#ffd84d', '#ffb3a1', '#a5e8c4', '#d6cbff'];

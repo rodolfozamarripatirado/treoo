@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, fmtDate, type Exercise, type Group, type Person } from '../api';
-import { ErrorNote, Loading, useToast } from '../components/ui';
+import { DialogForm, count } from '../components/admin';
+import { Dialog, ErrorNote, Loading, useToast } from '../components/ui';
 import { useLoad, useSession } from '../session';
 import { showGaps } from '../components/Exercises';
 
@@ -10,7 +11,23 @@ interface AssignmentRow { id: string; prompt: string; type: Exercise['type']; to
 interface Attempts { exercise: Exercise; attempts: { id: string; studentName: string; answer: unknown; autoScore: number | null; teacherScore: number | null; feedback: string | null; createdAt: string }[] }
 interface GroupProgress { students: { id: string; displayName: string; present: number; late: number; absent: number; excused: number; avgScore: number | null }[]; topics: { topic: string; classes: number; answers: number; avgScore: number | null; pendingReview: number }[] }
 
+interface GroupForm { name: string; level: string; schedule: string; teacherId: string }
+/** The level has to match the curriculum, so the ones that exist are offered. */
+function GroupFields({ form, set, teachers }: { form: GroupForm; set: (f: GroupForm) => void; teachers: Person[] }) {
+  const units = useLoad(() => api<{ level: string }[]>('/curriculum'), []);
+  const levels = [...new Set([...(units.data ?? []).map((u) => u.level), ...(form.level ? [form.level] : [])])];
+  return (
+    <div className="grid-2">
+      <label className="field">Name<input value={form.name} onChange={(e) => set({ ...form, name: e.target.value })} placeholder="e.g. B2 Evening" /></label>
+      <label className="field">Level{levels.length ? <select value={form.level} onChange={(e) => set({ ...form, level: e.target.value })}><option value="">Choose a level</option>{levels.map((l) => <option key={l}>{l}</option>)}</select> : <input value={form.level} onChange={(e) => set({ ...form, level: e.target.value })} placeholder="e.g. B2" />}</label>
+      <label className="field">Schedule<input value={form.schedule} onChange={(e) => set({ ...form, schedule: e.target.value })} placeholder="e.g. Tue/Thu 18:00–20:00" /></label>
+      <label className="field">Teacher<select value={form.teacherId} onChange={(e) => set({ ...form, teacherId: e.target.value })}><option value="">Not assigned</option>{teachers.filter((p) => p.role !== 'student').map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}</select></label>
+    </div>
+  );
+}
+
 export function Groups() {
+  const nav = useNavigate();
   const { me } = useSession();
   const isAdmin = me?.active?.role === 'admin';
   const groups = useLoad(() => api<Group[]>('/groups'), []);
@@ -19,25 +36,22 @@ export function Groups() {
   const [err, setErr] = useState<string | null>(null);
   const create = async () => {
     setErr(null);
-    try { await api('/groups', { body: { ...form, teacherId: form.teacherId || null } }); setForm({ name: '', level: '', schedule: '', teacherId: '' }); groups.reload(); }
+    try { nav(`/groups/${(await api<{ id: string }>('/groups', { body: { ...form, teacherId: form.teacherId || null } })).id}`); }
     catch (e) { setErr((e as Error).message); }
   };
   const visible = (groups.data ?? []).filter((g) => isAdmin || g.teacherId === me?.user.id);
   return (
     <>
-      <div className="page-head"><div><h1>Groups</h1><p className="muted">{isAdmin ? 'Create groups, assign a teacher and enrol students.' : 'The groups you teach.'}</p></div></div>
+      <div className="page-head"><div><h1>Groups</h1><p className="muted">{isAdmin ? 'Open a group to change its teacher or its students.' : 'The groups you teach.'}</p></div></div>
       {isAdmin && (
-        <section className="sheet stack" style={{ marginBottom: 20 }}>
-          <h2 style={{ margin: 0 }}>New group</h2>
-          <ErrorNote msg={err} />
-          <div className="grid-2">
-            <label className="field">Name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. B2 Evening" /></label>
-            <label className="field">Level<input value={form.level} onChange={(e) => setForm({ ...form, level: e.target.value })} /></label>
-            <label className="field">Schedule<input value={form.schedule} onChange={(e) => setForm({ ...form, schedule: e.target.value })} placeholder="e.g. Tue/Thu 18:00–20:00" /></label>
-            <label className="field">Teacher<select value={form.teacherId} onChange={(e) => setForm({ ...form, teacherId: e.target.value })}><option value="">Not assigned</option>{(teachers.data ?? []).filter((p) => p.role !== 'student').map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}</select></label>
+        <details className="sheet" style={{ marginBottom: 20 }} open={groups.data?.length === 0}>
+          <summary className="summary-head">New group</summary>
+          <div className="stack">
+            <ErrorNote msg={err} />
+            <GroupFields form={form} set={setForm} teachers={teachers.data ?? []} />
+            <button className="btn primary" style={{ justifySelf: 'start' }} disabled={!form.name.trim()} onClick={create}>Create group</button>
           </div>
-          <button className="btn primary" style={{ justifySelf: 'start' }} disabled={!form.name.trim()} onClick={create}>Create group</button>
-        </section>
+        </details>
       )}
       {!groups.data ? <Loading /> : visible.length === 0 ? <div className="empty"><p>{isAdmin ? 'No groups yet. Create the first one above.' : 'You are not assigned to any group yet.'}</p></div> : (
         <ul className="list">
@@ -45,7 +59,7 @@ export function Groups() {
             <li key={g.id}><Link className="list-link" to={`/groups/${g.id}`}>
               <strong>{g.name}</strong><span className="pill">{g.level ?? 'No level'}</span>
               <span className="muted small">{[g.schedule, g.teacherName ?? 'No teacher'].filter(Boolean).join(', ')}</span>
-              <span className="muted small">{g.studentCount} students</span>
+              <span className="muted small">{count(g.studentCount, 'student')}</span>
             </Link></li>
           ))}
         </ul>
@@ -67,6 +81,8 @@ export function GroupDetail() {
   const coverage = useLoad(() => (canManage ? api<{ level: string | null; plan: { version: number } | null; taught: number; total: number; units: { id: string; title: string; topics: { id: string; title: string; objective: string | null; taught: { lastTaught: string; classes: number } | null }[] }[] }>(`/curriculum/coverage?groupId=${id}`) : Promise.resolve(null)), [id, canManage]);
   const sites = useLoad(() => (isAdmin ? api<{ id: string; name: string }[]>('/academy/sites') : Promise.resolve([])), [isAdmin]);
   const plans = useLoad(() => (isAdmin ? api<{ id: string; level: string; version: number }[]>('/curriculum/plans') : Promise.resolve([])), [isAdmin]);
+  const teachers = useLoad(() => (isAdmin ? api<Person[]>('/people') : Promise.resolve([])), [isAdmin]);
+  const [edit, setEdit] = useState<GroupForm | null>(null);
   const [add, setAdd] = useState('');
   const [sp] = useSearchParams();
   const [open, setOpen] = useState<string | null>(sp.get('open'));
@@ -80,10 +96,11 @@ export function GroupDetail() {
   return (
     <>
       <Link className="back" to="/groups">Back to groups</Link>
-      <div className="page-head"><div><h1>{g.data.name}</h1><p className="muted">{[g.data.level, g.data.schedule].filter(Boolean).join(', ')}</p></div>
-        {isAdmin && <div className="row">
-        {(plans.data ?? []).length > 0 && <label className="field" style={{ width: 220 }}>Curriculum version<select value={(g.data as { planId?: string | null }).planId ?? ''} onChange={(e) => act(async () => { await api(`/academy/groups/${id}/plan`, { method: 'PUT', body: { planId: e.target.value || null } }); coverage.reload(); }, 'Curriculum version updated')}><option value="">Follow the live curriculum</option>{plans.data!.filter((p) => !g.data!.level || p.level === g.data!.level).map((p) => <option key={p.id} value={p.id}>{p.level}, version {p.version}</option>)}</select></label>}
-        {(sites.data ?? []).length > 0 && <label className="field" style={{ width: 220 }}>Site<select value={(g.data as { siteId?: string | null }).siteId ?? ''} onChange={(e) => act(() => api(`/academy/groups/${id}/site`, { method: 'PUT', body: { siteId: e.target.value || null } }), 'Site updated')}><option value="">No site</option>{sites.data!.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
+      <div className="page-head"><div><h1>{g.data.name}</h1><p className="muted">{[g.data.level, g.data.schedule, isAdmin && (teachers.data?.find((t) => t.id === g.data!.teacherId)?.displayName ?? 'No teacher yet')].filter(Boolean).join(', ')}</p></div>
+        {isAdmin && <div className="row" style={{ alignItems: 'end' }}>
+        <button className="btn primary" onClick={() => setEdit({ name: g.data!.name, level: g.data!.level ?? '', schedule: g.data!.schedule ?? '', teacherId: g.data!.teacherId ?? '' })}>Change teacher or details</button>
+        {(plans.data ?? []).length > 0 && <label className="field" style={{ width: 220 }}>Curriculum version<select value={(g.data as { planId?: string | null }).planId ?? ''} onChange={(e) => act(async () => { await api(`/academy/groups/${id}/plan`, { method: 'PUT', body: { planId: e.target.value || null } }); coverage.reload(); }, 'Curriculum version updated')}><option value="">Always the latest</option>{plans.data!.filter((p) => !g.data!.level || p.level === g.data!.level).map((p) => <option key={p.id} value={p.id}>{p.level}, version {p.version}</option>)}</select></label>}
+        {(sites.data ?? []).length > 0 && <label className="field" style={{ width: 220 }}>Place<select value={(g.data as { siteId?: string | null }).siteId ?? ''} onChange={(e) => act(() => api(`/academy/groups/${id}/site`, { method: 'PUT', body: { siteId: e.target.value || null } }), 'Place updated')}><option value="">No place</option>{sites.data!.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
         </div>}
       </div>
       <ErrorNote msg={err} />
@@ -158,6 +175,13 @@ export function GroupDetail() {
           )}
         </section>
       )}
+      <Dialog open={!!edit} onClose={() => setEdit(null)} label="Change group">{edit && (
+        <DialogForm title={`Change ${g.data.name}`} action="Save group" onClose={() => setEdit(null)} disabled={!edit.name.trim()}
+          onSubmit={async () => { await api(`/groups/${id}`, { method: 'PUT', body: { ...edit, teacherId: edit.teacherId || null } }); setEdit(null); g.reload(); coverage.reload(); toast('Group saved'); }}>
+          <GroupFields form={edit} set={setEdit} teachers={teachers.data ?? []} />
+          {edit.teacherId !== (g.data.teacherId ?? '') && edit.teacherId && <p className="muted">Classes from today that are not taught yet also move to the new teacher. Past classes and their pay stay as they are.</p>}
+        </DialogForm>
+      )}</Dialog>
       {node}
     </>
   );

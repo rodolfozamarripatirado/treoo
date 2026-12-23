@@ -42,7 +42,7 @@ export function StudentProfile() {
 
   return (
     <>
-      {mobile ? <button className="btn quiet" onClick={() => { setAll(false); window.scrollTo(0, 0); }}>Show less</button> : <Link className="back" to="/today">Back to Today</Link>}
+      {mobile ? <button className="btn quiet" onClick={() => { setAll(false); window.scrollTo(0, 0); }}>Show less</button> : <Link className="back" to={me?.active?.role === 'admin' ? '/people' : '/today'}>{me?.active?.role === 'admin' ? 'Back to people' : 'Back to Today'}</Link>}
       <div className="page-head"><div><h1>{data.student.displayName}</h1><p className="muted">{data.groups.map((g) => g.name).join(', ')}</p></div></div>
       <div className="goal-wide"><CatchUpLine groups={catchUp} studentId={data.student.id} /><GoalLine studentId={data.student.id} /></div>
       <div className="today-grid">

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { ErrorNote, Loading } from '../components/ui';
-import { useLoad } from '../session';
+import { useLoad, useSession } from '../session';
 
 interface Row { id: string; name: string; level: string | null; teacherName: string | null; students: number; classesDelivered: number; attendanceRate: number | null; avgScore: number | null }
 
@@ -10,10 +10,11 @@ const Meter = ({ v }: { v: number | null }) => v == null ? <span className="mute
 );
 
 export function Progress() {
+  const { me } = useSession();
   const { data, error } = useLoad(() => api<Row[]>('/progress/overview'), []);
   return (
     <>
-      <div className="page-head"><div><h1>Progress</h1><p className="muted">Attendance and task results per group. Open a group for the detail by student and topic.</p></div></div>
+      <div className="page-head"><div><h1>{me?.active?.role === 'admin' ? 'Results' : 'Progress'}</h1><p className="muted">Attendance and task results per group. Open a group for the detail by student and topic.</p></div></div>
       <ErrorNote msg={error} />
       {!data ? <Loading /> : data.length === 0 ? <p className="muted">No groups yet.</p> : (
         <div className="table-wrap"><table className="data">
