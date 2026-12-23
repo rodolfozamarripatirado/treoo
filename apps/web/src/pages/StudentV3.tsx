@@ -92,7 +92,7 @@ function Worksheet({ m }: { m: Material }) {
       <div><strong>{m.title}</strong><div className="muted small">{[m.topic ?? m.groupName, m.scheduledOn && fmtDate(m.scheduledOn), m.source].filter(Boolean).join(', ')}</div></div>
       <div className="sheet-actions">
         {readable && <button className="btn primary" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Close' : 'Open'}<span className="sr-only"> {m.title}</span></button>}
-        {m.hasOriginal && <a className="btn" href={original} download={m.title}>Download<span className="sr-only"> {m.title}</span></a>}
+        {m.hasOriginal && <a className="btn" href={`${original}?download=1`} download>Download<span className="sr-only"> {m.title}</span></a>}
       </div>
       {open && m.hasOriginal && m.isImage && <img src={original} alt={`Original of ${m.title}`} style={{ maxWidth: '100%', borderRadius: 8, border: '1px solid var(--rule)' }} />}
       {open && m.text && <div className="source-text">{m.text}</div>}

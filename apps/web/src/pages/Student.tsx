@@ -188,7 +188,7 @@ function Climb({ heading, group, list, steps }: { heading: string; group: string
         <image href={pal} x={Math.min(320 - 52, Math.max(-4, at * w + w / 2 - 26))} y={top(at) - 35} width="52" height="38" />
       </svg>
       <details><summary>{list}</summary>
-        <ul>{steps.map((s) => <li key={s.id} className={s.state}><strong>{s.title}{s.state === 'reached' && <span className="sr-only"> (done)</span>}</strong>{s.text && <span>{s.text}</span>}{s.note && <span className="note">{s.note}</span>}</li>)}</ul>
+        <ul>{steps.map((s) => <li key={s.id} className={s.state}><strong>{s.title}{s.state !== 'not_started' && <span className="sr-only">{s.state === 'reached' ? ' (done)' : ' (practising)'}</span>}</strong>{s.text && <span>{s.text}</span>}{s.note && <span className="note">{s.note}</span>}</li>)}</ul>
       </details>
     </section>
   );
@@ -196,7 +196,7 @@ function Climb({ heading, group, list, steps }: { heading: string; group: string
 
 const goalNote = (g: CourseGoals['goals'][number]) => g.state === 'reached'
   ? [g.reachedOn && `Reached ${fmtDate(g.reachedOn)}`, g.evidence].filter(Boolean).join('. ')
-  : g.state === 'practising' ? 'You’re practising this' : null;
+  : g.state === 'practising' ? g.evidence ?? 'You’re practising this' : null;
 
 /** Goals the teacher has confirmed, or the topics seen in class when the course has no goals yet. */
 function CourseClimb({ path, course }: { path?: CoursePath; course?: CourseGoals }) {
