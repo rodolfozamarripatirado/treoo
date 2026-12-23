@@ -316,6 +316,7 @@ function practicePrompt(r: PracticeGenerationRequest): string {
     'Set cefr to the target level for every item. Set skill to a short focus label (2 to 5 words), for example "Second conditional", "Linking words" or "Travel collocations". The app groups results by skill to rank strengths and weaknesses, so keep labels consistent across items.',
     'Write a short explanation: why the answer is right, or what a good answer needs.',
     'Every answer you mark as right must be fully correct standard British English, and every other option clearly wrong. Check comparatives, tenses and prepositions before you answer.',
+    'Every text must make sense as a whole and never contradict itself. Wrong: "I have never eaten sushi, but I had some last year."',
     'Make every item different: do not repeat prompts, options or gaps.',
     'Return JSON only: {"items":[...]}.',
   ].join('\n');

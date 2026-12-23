@@ -6,6 +6,8 @@ export interface BankSet {
   skill: string;
   /** Matches what the person asked for, in English or Spanish, in lower case and without accents. */
   about: RegExp;
+  /** Levels it suits. A2 to B2 when left out. */
+  levels?: RegExp;
   /** Question, right answer, two wrong answers, why. */
   choice: readonly (readonly [string, string, string, string, string])[];
   /** Text with {{answer|alternative}}, why. */
@@ -127,7 +129,7 @@ export const BANK: readonly BankSet[] = [
     write: ['A visitor asks how to get from the station to your school. Write the directions.'],
   },
   {
-    skill: 'Everyday life', about: /routine|rutina|every ?day|daily|present simple|presente|family|familia|hobb|free time|food|comida/,
+    skill: 'Everyday life', about: /routine|rutina|every ?day|daily|present simple|presente|family|familia|hobb|free time|food|comida/, levels: /^[AB]/i,
     choice: [
       ['"My sister ___ in a bank."', 'works', 'work', 'is work', 'With he, she and it, add -s in the present simple.'],
       ['"What time ___ you usually get up?"', 'do', 'are', 'does', 'Use "do" to ask about habits with "you".'],
@@ -142,12 +144,156 @@ export const BANK: readonly BankSet[] = [
     ],
     write: ['Describe a normal Monday in your life. Write three sentences.'],
   },
+  {
+    skill: 'Passive voice', about: /passive|voz pasiva|process|news/,
+    choice: [
+      ['"This bridge ___ in 1920."', 'was built', 'built', 'is build', 'The bridge receives the action, so use "was" and the past participle.'],
+      ['Which sentence is correct?', 'English is spoken here.', 'English is speak here.', 'English speaks here.', 'The passive is "be" and the past participle: speak, spoken.'],
+      ['"These days the letters ___ by a robot."', 'are delivered', 'deliver', 'are delivering', 'The letters do not do the action, so use the passive.'],
+      ['"This song was written ___ my brother."', 'by', 'from', 'of', 'Use "by" for the person who did the action.'],
+    ],
+    gaps: [
+      ['These days the windows {{are cleaned}} every Friday. (be + clean)', 'Use "are" and the past participle for something that happens now.'],
+      ['My bike {{was stolen}} last night. (be + steal)', 'The past participle of "steal" is "stolen".'],
+      ['First the oranges {{are washed}}, and then they are cut. (be + wash)', 'We often describe a process with the present passive.'],
+      ['The new school {{will be opened}} next week. (will + be + open)', 'For the future, use "will be" and the past participle.'],
+    ],
+    write: ['Describe how something is made. Use the passive in three sentences.'],
+  },
+  {
+    skill: 'Giving opinions', about: /opinion|agree|argument|debate/,
+    choice: [
+      ['Which sentence is correct?', 'I agree with you.', 'I am agree with you.', 'I agree you.', '"Agree" is a verb, so do not use "am". Say "agree with" a person.'],
+      ['"In ___ opinion, homework is useful."', 'my', 'me', 'mine', 'We say "in my opinion".'],
+      ['"Do you agree?" "Yes, I think ___."', 'so', 'it', 'yes', 'We say "I think so".'],
+      ['"I see what you mean, ___ I don’t think it’s true."', 'but', 'so', 'because', 'Use "but" to give a different opinion.'],
+    ],
+    gaps: [
+      ['I’m not sure yet. It {{depends|will depend}} on the weather tomorrow. (depend)', 'We say "it depends on" something.'],
+      ['I {{don\'t agree|do not agree}} with him. I think he is wrong. (not + agree)', 'Make the negative with "don’t" and the base verb.'],
+      ['She {{believes}} that sport is good for everyone, and so do I. (believe)', 'With she, add -s in the present simple.'],
+      ['That is a very {{useful}} idea. It will help us a lot. (use)', 'The adjective of "use" is "useful".'],
+    ],
+    write: ['Should students have homework every day? Give your opinion and two reasons.'],
+  },
+  {
+    skill: 'Linking ideas', about: /link|connect|essay|paragraph/,
+    choice: [
+      ['"It was raining, ___ we stayed at home."', 'so', 'because', 'although', 'Use "so" for the result.'],
+      ['"___ it was late, we kept working."', 'Although', 'Despite', 'However', 'Use "although" before a subject and a verb.'],
+      ['"I was tired. ___, I finished my essay."', 'However', 'Although', 'Because', '"However" joins two sentences and is followed by a comma.'],
+      ['"We stayed in ___ the bad weather."', 'because of', 'because', 'although', 'Use "because of" before a noun.'],
+    ],
+    gaps: [
+      ['{{Although}} she was ill, she went to work. (although / despite)', 'Use "although" before a subject and a verb.'],
+      ['{{Despite}} the noise, I slept well. (although / despite)', 'Use "despite" before a noun.'],
+      ['I took an umbrella {{because}} it was raining. (because / because of)', 'Use "because" before a subject and a verb.'],
+      ['He saves money {{so that}} he can travel. (so that / in order to)', 'Use "so that" before a subject and a verb.'],
+    ],
+    write: ['Write three sentences about your city. Use "although", "because" and "so".'],
+  },
+  {
+    skill: 'Speculating', about: /speculat|deduc|photo|modal/,
+    choice: [
+      ['"She isn’t answering. She ___ busy."', 'might be', 'might to be', 'can to be', 'Use "might" and the base verb when you are not sure.'],
+      ['"That ___ be Tom. He’s in Canada this week!"', 'can’t', 'mustn’t', 'doesn’t', 'Use "can’t be" when you are sure that it is not true.'],
+      ['"The lights are on, so they ___ be at home."', 'must', 'must to', 'are', 'Use "must" when you are almost sure.'],
+      ['Which sentence is correct?', 'It looks like a station.', 'It looks a station.', 'It looks as a station.', 'Use "look like" before a noun.'],
+    ],
+    gaps: [
+      ['They are all wearing coats, so it {{must}} be cold there. (must / can\'t)', 'Use "must" when you are almost sure.'],
+      ['He {{can\'t|cannot}} be the teacher. He looks about ten years old! (must / can\'t)', 'Use "can’t" when you are sure that it is not true.'],
+      ['I’m not sure, but they {{might}} be on holiday. (must / might)', 'Use "might" when something is only possible.'],
+      ['In this photo, the man {{looks}} very happy. (look)', 'Use "look" before an adjective to say how someone seems.'],
+    ],
+    write: ['Think of a photo you like. What might the people be doing, and why?'],
+  },
+  {
+    skill: 'Reading and listening', about: /reading|listening|\bgist\b|heading|review/,
+    choice: [
+      ['"What is the text ___?" "A lost dog."', 'about', 'of', 'from', 'Ask "What is it about?" to know the topic.'],
+      ['"The main ___ of the article is that sleep is important."', 'point', 'title', 'page', 'The main point is the most important idea.'],
+      ['"I didn’t ___ the last word. Could you say it again?"', 'catch', 'take', 'listen', '"Catch" a word means hear and understand it.'],
+      ['You read a text quickly to find one date. What are you doing?', 'Scanning the text', 'Translating the text', 'Writing the text', '"Scan" means look quickly for one detail.'],
+    ],
+    gaps: [
+      ['Could you speak more {{slowly}}, please? (slow)', 'Use an adverb with a verb: speak slowly.'],
+      ['Choose the best {{heading}} for each paragraph. (head)', 'A "heading" is the title of one part of a text.'],
+      ['The {{speaker}} talks about her job in the first part. (speak)', 'The person who speaks is the "speaker".'],
+      ['I {{didn\'t understand|did not understand}} the end, so I listened again. (not + understand)', 'Make the past negative with "didn’t" and the base verb.'],
+    ],
+    write: ['Write two sentences about something you read or listened to this week.'],
+  },
+  {
+    skill: 'Shopping', about: /\bshop|\bprices?\b/,
+    choice: [
+      ['"How much ___ these shoes?"', 'are', 'is', 'do', '"Shoes" is plural, so use "are".'],
+      ['"Can I try this jacket ___?"', 'on', 'in', 'up', 'You "try on" clothes to see if they fit.'],
+      ['You want to buy the bag. What do you say?', 'I’ll take it, please.', 'I’ll make it, please.', 'I take away it, please.', 'We say "I’ll take it" when we decide to buy.'],
+      ['Which is correct and polite?', 'Could I have a bag, please?', 'Could I to have a bag, please?', 'Can you me give a bag, please?', 'Use "Could I have …, please?" to ask for something.'],
+    ],
+    gaps: [
+      ['Excuse me, how {{much}} is this T-shirt? (much / many)', 'Ask about a price with "How much".'],
+      ['How {{many}} apples do you want? (much / many)', 'Use "many" with things you can count.'],
+      ['This one is {{cheaper}} than that one. (cheap)', 'Short adjectives add "-er": cheap, cheaper.'],
+      ['I {{bought}} these shoes yesterday. (buy)', 'The past of "buy" is "bought".'],
+    ],
+    write: ['You are in a clothes shop. Write two questions to the shop assistant.'],
+  },
+  {
+    skill: 'First steps', about: /verb to be|who you are|there is|there are|numbers|tell the time|message/, levels: /^A/i,
+    choice: [
+      ['"___ you from Spain?" "Yes, I am."', 'Are', 'Is', 'Do', 'Use "are" with you.'],
+      ['"There ___ two chairs in my room."', 'are', 'is', 'have', 'Use "there are" with a plural.'],
+      ['"___ time is it?" "It’s half past three."', 'What', 'How', 'Where', 'We say "What time is it?"'],
+      ['"This is my brother. ___ name is Leo."', 'His', 'Her', 'He', 'Use "his" for a man or a boy.'],
+    ],
+    gaps: [
+      ['Hello! I {{am|\'m}} a new student. (be)', 'Use "am" with I.'],
+      ['There {{is|\'s}} a bank in my street now. (be)', 'Use "there is" with one thing.'],
+      ['My parents {{are}} at home now. (be)', 'Use "are" with they.'],
+      ['He {{has}} two sisters and he loves them. (have)', 'With he, "have" becomes "has".'],
+    ],
+    write: ['Write two sentences about you: your name and where you are from.'],
+  },
+  {
+    skill: 'Inversion', about: /inversion|emphasis/, levels: /^C/i,
+    choice: [
+      ['"Never ___ such a good film."', 'have I seen', 'I have seen', 'I saw', 'After "never" at the start, put the auxiliary before the subject.'],
+      ['"Not only ___ late, but he also forgot the tickets."', 'was he', 'he was', 'he is', 'After "not only" at the start, put the verb before the subject.'],
+      ['"___ had I sat down when the phone rang."', 'Hardly', 'As soon as', 'After', 'We say "Hardly had I … when …".'],
+      ['"Only then ___ what had happened."', 'did I understand', 'I understood', 'I did understand', 'After "only then", use the word order of a question.'],
+    ],
+    gaps: [
+      ['Rarely {{do we see|have we seen}} snow here in April. (we / see)', 'After "rarely" at the start, put the auxiliary before the subject.'],
+      ['Under no circumstances {{should you open}} this door. (should / you / open)', 'After "under no circumstances", put the modal before the subject.'],
+      ['Not until midnight {{did they finish}} the work. (they / finish)', 'After "not until …", use the word order of a question.'],
+      ['Had I {{known}} about the delay, I would have left later. (know)', '"Had I known" means "If I had known".'],
+    ],
+    write: ['Write two sentences about a surprising day. Start them with "Never" and "Not only".'],
+  },
+  {
+    skill: 'Tone and register', about: /hedg|soften|\btone\b|register|idiom|academic|argument|debate/, levels: /^C/i,
+    choice: [
+      ['Which is best in a formal email?', 'I would be grateful if you could reply by Friday.', 'Get back to me by Friday, OK?', 'I would be grateful if you reply me by Friday.', '"I would be grateful if you could …" is formal and polite.'],
+      ['"The results ___ suggest that sleep improves memory."', 'would appear to', 'are appearing', 'appear that', '"Would appear to" makes a claim softer.'],
+      ['"It is ___ that prices will rise, although nobody is certain."', 'likely', 'probably', 'maybe', 'Use the adjective "likely" after "it is".'],
+      ['"We’re all tired. Let’s call it a ___ and go home."', 'day', 'work', 'finish', '"Call it a day" means stop working.'],
+    ],
+    gaps: [
+      ['There is a {{tendency}} for prices to rise in summer. (tend)', 'The noun of "tend" is "tendency".'],
+      ['It could be {{argued}} that the law is too strict. (argue)', '"It could be argued that" presents an opinion with care.'],
+      ['This is {{arguably}} the best plan we have. (argue)', '"Arguably" means that good reasons support the opinion.'],
+      ['This is a {{highly}} complex problem. (high)', 'Use the adverb "highly" before an adjective such as "complex".'],
+    ],
+    write: ['Write a formal request to a university in two sentences.'],
+  },
 ];
 
-/** Only the sets about this topic. */
-export function setsAbout(topic: string): BankSet[] {
+/** Only the sets about this topic, and for this level when it is known. */
+export function setsAbout(topic: string, level?: string | null): BankSet[] {
   const q = topic.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  return BANK.filter((b) => b.about.test(q));
+  return BANK.filter((b) => b.about.test(q) && (level === undefined || (level ? (b.levels ?? /^(A2|B)/i).test(level) : !b.levels || b.levels.test('B1'))));
 }
 
 /** The sets that fit the request first, then the rest. */

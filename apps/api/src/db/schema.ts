@@ -752,6 +752,26 @@ export const catchUpPlan = treoo.table('catch_up_plan', {
   updatedAt: updatedAt(),
 }, (t) => [primaryKey({ columns: [t.studentId, t.groupId] }), index('catch_up_plan_academy_idx').on(t.academyId, t.studentId)]);
 
+// ---------- Class tools: what the teacher shows on the students' phones during a class ----------
+
+/** Board coordinates go from 0 to 1000 on both sides, so a phone and a projector draw the same thing. */
+export type BoardItem = { id: string; c: number } & ({ p: number[] } | { t: string; y: number });
+
+/** One row per class, created the first time the teacher uses a tool. Students of the group see it while the class is on. */
+export const classLive = treoo.table('class_live', {
+  sessionId: uuid('session_id').primaryKey().references(() => classSession.id, { onDelete: 'cascade' }),
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  board: jsonb('board').$type<BoardItem[]>().notNull().default([]),
+  /** Grows with every change of the board, so phones only download it when it is new. */
+  boardVersion: integer('board_version').notNull().default(0),
+  /** Running: `timerEndsAt`. Paused: `timerLeftMs`. Off: neither. */
+  timerEndsAt: timestamp('timer_ends_at', { withTimezone: true }),
+  timerLeftMs: integer('timer_left_ms'),
+  /** Student ids, by pair or group. */
+  teams: jsonb('teams').$type<string[][] | null>(),
+  updatedAt: updatedAt(),
+}, (t) => [index('class_live_academy_idx').on(t.academyId, t.updatedAt)]);
+
 export interface QuizQuestion { skill: string; prompt: string; options: string[]; answer: number; explanation: string | null }
 
 /**

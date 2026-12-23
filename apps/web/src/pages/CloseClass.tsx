@@ -5,6 +5,8 @@ import { Roll, rollRecords, startRoll, type Att } from '../components/Roll';
 import { TreoSays } from '../components/Treo';
 import { SendPractice } from '../components/SendPractice';
 import { GoalCheck, cameIn, type ClassGoal } from '../components/GoalCheck';
+import { boardPng, type BoardItem } from '../components/Board';
+import type { TeacherLive } from '../components/useLive';
 import { AiPill, ErrorNote, Loading } from '../components/ui';
 import { lastGroup, useLoad } from '../session';
 import { forgetPlace, type ClassInfo } from './Teach';
@@ -20,12 +22,14 @@ export function CloseClass() {
   const { data, error } = useLoad(() => api<ClassInfo>(`/sessions/${id}`), [id]);
   // The goal is a help, not a requirement: without it the class still closes.
   const goal = useLoad(() => api<ClassGoal>(`/outcomes/session/${id}`).catch((): ClassGoal => ({ goal: null, students: [] })), [id]);
+  const live = useLoad(() => api<TeacherLive | null>(`/live/${id}`).catch(() => null), [id]);
   if (error) return <ErrorNote msg={error} />;
   if (!data || !goal.data) return <Loading />;
-  return <CloseForm key={id} s={data} goal={goal.data} />;
+  return <CloseForm key={id} s={data} goal={goal.data} drawn={data.hasBoard ? [] : live.data?.board.items ?? []} />;
 }
 
-function CloseForm({ s, goal }: { s: ClassInfo; goal: ClassGoal }) {
+function CloseForm({ s, goal, drawn }: { s: ClassInfo; goal: ClassGoal; drawn: BoardItem[] }) {
+  const [keepBoard, setKeepBoard] = useState(true);
   const carried = (useLocation().state as { ask?: string } | null)?.ask ?? '';
   const old = splitNotes(s.privateNotes);
   const written = !!(s.privateNotes || s.sharedNotes);
@@ -55,7 +59,7 @@ function CloseForm({ s, goal }: { s: ClassInfo; goal: ClassGoal }) {
   const save = () => run(async () => {
     await api(`/sessions/${s.id}/attendance`, { method: 'PUT', body: { records: rollRecords(roll) } });
     const privateNotes = [f.notes.trim(), f.nextTime.trim() && NEXT + f.nextTime.trim()].filter(Boolean).join('\n');
-    await api(`/sessions/${s.id}/deliver`, { body: { sharedNotes: f.forStudents.trim() || null, privateNotes: privateNotes || null, shareBoard: !!s.shareBoard, shareMaterial: !!s.shareMaterial } });
+    await api(`/sessions/${s.id}/deliver`, { body: { sharedNotes: f.forStudents.trim() || null, privateNotes: privateNotes || null, ...(drawn.length && keepBoard ? { board: await boardPng(drawn), shareBoard: true } : { shareBoard: !!s.shareBoard }), shareMaterial: !!s.shareMaterial } });
     if (goal.goal && gotTouched) await api(`/outcomes/session/${s.id}`, { method: 'PUT', body: { records: cameIn(goal, roll).map((x) => ({ studentId: x.id, state: got[x.id] ? 'reached' : 'practising' })) } });
     forgetPlace(s.id); lastGroup.set(s.group.id); setStage('done'); window.scrollTo(0, 0);
   });
@@ -100,6 +104,7 @@ function CloseForm({ s, goal }: { s: ClassInfo; goal: ClassGoal }) {
       <GoalCheck data={goal} roll={roll} value={got} touched={gotTouched} onChange={(v) => { setGot(v); setGotTouched(true); }} />
       <div className="stack">
         <label className="field">For your students<textarea rows={2} maxLength={2000} value={f.forStudents} onChange={(e) => setF({ ...f, forStudents: e.target.value })} /></label>
+        {drawn.length > 0 && <label className="check"><input type="checkbox" checked={keepBoard} onChange={(e) => setKeepBoard(e.target.checked)} />Keep the board for your students</label>}
         <label className="field">Start with this next time<textarea rows={2} maxLength={1000} value={f.nextTime} onChange={(e) => setF({ ...f, nextTime: e.target.value })} /></label>
         <label className="field">Only for you<textarea rows={3} maxLength={8000} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></label>
         <ErrorNote msg={err} />
