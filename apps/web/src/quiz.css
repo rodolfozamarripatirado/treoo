@@ -31,7 +31,8 @@
 .shell-student .quiz-choice[aria-pressed='true'] { border-color: var(--blue); background: var(--tint); font-weight: 700; }
 .shell-student .quiz-choice:disabled { opacity: 1; cursor: default; }
 .shell-student .quiz-choice.correct { border-color: #178a57; background: #dcf6e7; }
-.shell-student .quiz-choice.correct::after { color: #0d5c3d; }
+.shell-student .quiz-choice.correct::after { content: 'Answer'; color: #0d5c3d; font-size: .95rem; }
+.shell-student .quiz .notice:not(.good, .error) { background: var(--tint); border-color: var(--rule); }
 .shell-student .quiz-hint { text-align: center; font-weight: 700; font-size: 1.1rem; }
 .quiz-call { position: fixed; z-index: 20; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 24px; background: var(--mark); color: var(--ink); box-shadow: 0 6px 24px rgb(20 30 80 / .28); }
 .quiz-call .treo { width: 44px; }
