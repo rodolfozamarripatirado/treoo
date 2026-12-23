@@ -41,6 +41,14 @@ const EnvSchema = z.object({
   OPENROUTER_VISION_MODEL: z.string().default('qwen/qwen3-vl-30b-a3b-instruct'),
   /** Public URL of the app, sent to OpenRouter as HTTP-Referer for attribution (optional). */
   APP_URL: z.string().optional(),
+  /** Who runs Treoo, as the legal documents name them. Without a value the documents show a marked gap. */
+  LEGAL_NAME: optional, LEGAL_ADDRESS: optional, LEGAL_NUMBER: optional, LEGAL_EMAIL: optional,
+  /** Country and region of the server, how long backups are kept, and whose law applies. */
+  LEGAL_HOSTING: optional, LEGAL_BACKUPS: optional, LEGAL_LAW: optional,
+  /** Terms agreed with the schools: price and length, limit of liability, notice to end. */
+  LEGAL_PRICE: optional, LEGAL_LIABILITY: optional, LEGAL_NOTICE: optional,
+  /** true only after a lawyer has reviewed the documents. Then real people must sign before they use Treoo. */
+  LEGAL_IN_FORCE: z.enum(['true', 'false']).default('false').catch('false'),
   OLLAMA_TIMEOUT_MS: z.coerce.number().positive().default(180_000),
 });
 

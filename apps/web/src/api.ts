@@ -56,6 +56,8 @@ export interface Me {
   user: { id: string; email: string; displayName: string; canChangePassword: boolean };
   active: { academyId: string; role: Role } | null;
   memberships: { academyId: string; academyName: string; role: Role }[];
+  /** The documents are in force and this person has not signed theirs. */
+  mustSign: boolean;
 }
 export interface Activity { id?: string; kind: string | null; title: string | null; instructions: string | null; durationMinutes: number | null }
 export interface Exercise { id: string; type: 'single_choice' | 'true_false' | 'short_answer' | 'gap_fill'; prompt: string; options: string[] | null; correctAnswer: number | boolean | string | string[][] | null; topic: string | null; points: number }

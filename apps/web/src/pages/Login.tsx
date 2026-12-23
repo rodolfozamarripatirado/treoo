@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import practiseArt from '../art/student-practise.svg';
 import teachArt from '../art/teach.svg';
 import { api, type Role } from '../api';
@@ -41,9 +41,10 @@ export function Login() {
         </div>
         <button className="btn wide" disabled={!!busy} onClick={() => start('admin')}>{busy === 'admin' ? 'Opening…' : 'I run a school'}</button>
         <ErrorNote msg={err} />
-        <p className="muted">You get your own practice school. The people in it are made up, so you can’t break anything.</p>
+        <p className="muted">You get your own practice school. The people in it are made up, so you can’t break anything. Don’t write real information about anyone. <Link to="/legal/trial">What we keep</Link></p>
       </>}
       {open ? <details><summary>I already have an account</summary><SignIn /></details> : <SignIn />}
+      <p className="legal-links"><Link to="/legal">Privacy, terms and cookies</Link></p>
     </main>
   );
 }
@@ -96,6 +97,7 @@ export function Join() {
         <label className="field">Your first name<input value={name} maxLength={40} autoComplete="given-name" onChange={(e) => setName(e.target.value)} /></label>
         <ErrorNote msg={err} />
         <button className="btn primary wide" disabled={busy}>{busy ? 'Joining…' : 'Join the class'}</button>
+        <p className="legal-links"><Link to="/legal/trial">What Treoo keeps about you</Link></p>
       </form>
     </main>
   );

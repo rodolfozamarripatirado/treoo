@@ -6,6 +6,7 @@ import { hashPassword, verifyPassword } from '../auth/password.js';
 import { academy, appUser, authSession, membership } from '../db/schema.js';
 import { isShared } from '../lib/accounts.js';
 import { HttpError, badRequest, forbidden } from '../lib/errors.js';
+import { mustSign } from '../lib/legal.js';
 import { parse } from '../lib/validate.js';
 
 // Real dummy hash so unknown emails cost the same as a wrong password (no account enumeration by timing).
@@ -80,6 +81,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       user: { id: a.userId, email: a.email, displayName: a.displayName, canChangePassword: !isShared(a.email) && await hasPassword(a.userId) },
       active: a.academyId ? { academyId: a.academyId, role: a.role } : null,
       memberships: await memberships(a.userId),
+      mustSign: a.academyId && a.role ? await mustSign(db, env, { email: a.email, academyId: a.academyId, userId: a.userId, role: a.role }) : false,
     };
   });
 

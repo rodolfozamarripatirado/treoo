@@ -8,6 +8,8 @@ import './live.css';
 import { Shell } from './components/Shell';
 import { Loading } from './components/ui';
 import { SessionProvider, useSession } from './session';
+import { Documents, LegalPages, SignGate } from './pages/Documents';
+import { Guardian } from './pages/Guardian';
 import { Invite } from './pages/Invite';
 import { Join, Login } from './pages/Login';
 import { Prepare } from './pages/Prepare';
@@ -61,13 +63,17 @@ function Home() {
   return <Navigate to={role === 'student' ? '/me' : role === 'admin' ? '/admin' : '/today'} replace />;
 }
 
+/** Pages that open with or without an account. */
+const OPEN = <><Route path="/join/:code" element={<Join />} /><Route path="/invite/:token" element={<Invite />} /><Route path="/guardian/:token" element={<Guardian />} /><Route path="/legal" element={<LegalPages />} /><Route path="/legal/:slug" element={<LegalPages />} /></>;
+
 function App() {
   const { me, loading } = useSession();
   if (loading) return <main className="page"><Loading /></main>;
-  if (!me) return <Routes><Route path="/join/:code" element={<Join />} /><Route path="/invite/:token" element={<Invite />} /><Route path="*" element={<Login />} /></Routes>;
+  if (!me) return <Routes>{OPEN}<Route path="*" element={<Login />} /></Routes>;
+  if (me.mustSign) return <Routes>{OPEN}<Route path="*" element={<SignGate />} /></Routes>;
   return (
     <Routes>
-      <Route path="/join/:code" element={<Join />} /><Route path="/invite/:token" element={<Invite />} />
+      {OPEN}
       <Route path="/login" element={<Navigate to="/" replace />} />
       <Route path="/classes/:id/present" element={<Present />} />
       <Route path="/classes/:id/teach" element={<Teach />} />
@@ -111,6 +117,7 @@ function App() {
         <Route path="/feedback" element={<MyFeedback />} />
         <Route path="/groups" element={<Groups />} />
         <Route path="/groups/:id" element={<GroupDetail />} />
+        <Route path="/documents" element={<Documents />} />
         <Route path="/password" element={<Password />} />
         <Route path="/people" element={<People />} />
         <Route path="/progress" element={<Progress />} />

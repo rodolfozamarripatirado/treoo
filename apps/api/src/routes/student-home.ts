@@ -6,13 +6,15 @@ import { attendance, attendanceCheckIn, classSession, enrollment, room, site, st
 import { classMoment, locate, suggestedStatus } from '../lib/check-in.js';
 import { dailyState } from '../lib/daily-practice.js';
 import { conflict, notFound } from '../lib/errors.js';
+import { locationAllowed } from '../lib/legal.js';
 import { achievements, practiceDays, rhythm } from '../lib/motivation.js';
 import { academyTimeZone, localToday } from '../lib/schedule.js';
 import { parse, uuidParam } from '../lib/validate.js';
 
 /** The student's start page, arrival check-in and path through the course. */
 export const studentHomeRoutes: FastifyPluginAsync = async (app) => {
-  const { db } = app.svc;
+  const { db, env } = app.svc;
+  const mayLocate = (email: string, c: Ctx) => locationAllowed(db, env, { email, academyId: c.academyId, userId: c.userId });
 
   /** Upcoming classes of my groups, soonest first. The class is held at the room's site, or else the group's. */
   const myClasses = (c: Ctx, from: string, sessionId?: string) => db.select({
@@ -46,7 +48,7 @@ export const studentHomeRoutes: FastifyPluginAsync = async (app) => {
     const view = next && {
       id: next.s.id, scheduledOn: next.s.scheduledOn, startTime: next.s.startTime?.slice(0, 5) ?? null, endTime: next.s.endTime?.slice(0, 5) ?? null,
       topic: next.s.topic, groupName: next.s.groupName, roomName: next.s.roomName, siteName: next.s.siteName,
-      canCheckIn: next.moment === 'open' && !next.s.attendance, usesLocation: next.s.latitude !== null && next.s.longitude !== null,
+      canCheckIn: next.moment === 'open' && !next.s.attendance, usesLocation: next.s.latitude !== null && next.s.longitude !== null && await mayLocate(req.auth!.email, c),
       attendance: next.s.attendance, checkIn: next.s.checkIn, checkedInAt: next.s.checkedInAt,
     };
     return { today, class: view ?? null, tasksToDo: tasks.rows[0]!.n, daily: await dailyState(db, c, today), rhythm: rhythm(await practiceDays(db, c.academyId, c.userId, tz), today) };
@@ -79,7 +81,7 @@ export const studentHomeRoutes: FastifyPluginAsync = async (app) => {
     if (moment !== 'open') throw conflict(moment === 'later' ? 'You can check in from 15 minutes before the class.' : 'This class has finished. Ask your teacher to add you.');
 
     let result: 'at_school' | 'unverified' = 'unverified';
-    if (position && s.latitude !== null && s.longitude !== null) {
+    if (position && s.latitude !== null && s.longitude !== null && await mayLocate(req.auth!.email, c)) {
       const where = locate(position, { latitude: s.latitude, longitude: s.longitude, radiusM: s.radiusM! });
       // Nothing is stored about a student who is somewhere else.
       if (where !== 'at_school') return { result: where };

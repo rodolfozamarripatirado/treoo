@@ -817,3 +817,69 @@ export const invitation = treoo.table('invitation', {
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('invitation_person_uq').on(t.academyId, t.userId), index('invitation_user_idx').on(t.userId)]);
+
+// ---------- Legal documents and signatures ----------
+
+/** Exact text of every document somebody signed, by its SHA-256. Never changed, so a copy is always what they saw. */
+export const legalText = treoo.table('legal_text', {
+  hash: text('hash').primaryKey(),
+  document: text('document').notNull(),
+  version: text('version').notNull(),
+  lang: text('lang').$type<'en' | 'es'>().notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  createdAt: createdAt(),
+});
+
+/** Rows are only added, never changed: the latest one about a person and a document counts and the others stay as history. */
+export const legalSignature = treoo.table('legal_signature', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  /** Whom it is about. For the school's own agreements, the administrator who signed. */
+  userId: uuid('user_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  document: text('document').notNull(),
+  version: text('version').notNull(),
+  textHash: text('text_hash').notNull().references(() => legalText.hash, { onDelete: 'restrict' }),
+  decision: text('decision').$type<'signed' | 'yes' | 'no'>().notNull(),
+  signerName: text('signer_name').notNull(),
+  signer: text('signer').$type<'self' | 'guardian'>().notNull(),
+  /** "Mother", "Legal guardian"… as the guardian wrote it. */
+  relation: text('relation'),
+  /** Signed while the documents were drafts: practice only, it never counts once they are in force. */
+  draft: boolean('draft').notNull(),
+  signedAt: timestamp('signed_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+}, (t) => [
+  check('legal_signature_decision', sql`${t.decision} in ('signed', 'yes', 'no')`),
+  check('legal_signature_signer', sql`${t.signer} in ('self', 'guardian')`),
+  check('legal_signature_name_not_blank', sql`length(btrim(${t.signerName})) > 0`),
+  index('legal_signature_latest_idx').on(t.academyId, t.userId, t.document, t.signedAt),
+]);
+
+/** Age group of a student, to know who signs. No date of birth is kept. */
+export const legalAge = treoo.table('legal_age', {
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  userId: uuid('user_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  band: text('band').$type<'under13' | '13to17' | 'adult'>().notNull(),
+  setBy: uuid('set_by').references(() => appUser.id, { onDelete: 'set null' }),
+  updatedAt: updatedAt(),
+}, (t) => [primaryKey({ columns: [t.academyId, t.userId] }), check('legal_age_band', sql`${t.band} in ('under13', '13to17', 'adult')`)]);
+
+/** Link for the parent or guardian of one student. A new one replaces the old one. */
+export const legalGuardianLink = treoo.table('legal_guardian_link', {
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
+  userId: uuid('user_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdBy: uuid('created_by').references(() => appUser.id, { onDelete: 'set null' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+}, (t) => [primaryKey({ columns: [t.academyId, t.userId] })]);
+
+/** What the documents say about the school: who it is and how long it keeps records. */
+export const legalSchool = treoo.table('legal_school', {
+  academyId: uuid('academy_id').primaryKey().references(() => academy.id, { onDelete: 'cascade' }),
+  legalName: text('legal_name').notNull(),
+  address: text('address').notNull(),
+  privacyEmail: text('privacy_email').notNull(),
+  retentionYears: integer('retention_years').notNull(),
+  updatedAt: updatedAt(),
+}, (t) => [check('legal_school_retention', sql`${t.retentionYears} between 1 and 10`)]);

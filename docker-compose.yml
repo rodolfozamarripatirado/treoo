@@ -51,6 +51,17 @@ services:
       SCHOOL_MB: ${SCHOOL_MB:-2000}
       TRIAL_SCHOOL_MB: ${TRIAL_SCHOOL_MB:-60}
       TRY_DAILY: ${TRY_DAILY:-30}
+      LEGAL_NAME: ${LEGAL_NAME:-}
+      LEGAL_ADDRESS: ${LEGAL_ADDRESS:-}
+      LEGAL_NUMBER: ${LEGAL_NUMBER:-}
+      LEGAL_EMAIL: ${LEGAL_EMAIL:-}
+      LEGAL_HOSTING: ${LEGAL_HOSTING:-}
+      LEGAL_BACKUPS: ${LEGAL_BACKUPS:-}
+      LEGAL_LAW: ${LEGAL_LAW:-}
+      LEGAL_PRICE: ${LEGAL_PRICE:-}
+      LEGAL_LIABILITY: ${LEGAL_LIABILITY:-}
+      LEGAL_NOTICE: ${LEGAL_NOTICE:-}
+      LEGAL_IN_FORCE: ${LEGAL_IN_FORCE:-false}
     ports: ["${APP_PORT:-3000}:3000"]
     volumes: [uploads:/data]
     restart: unless-stopped
