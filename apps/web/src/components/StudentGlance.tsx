@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useLoad } from '../session';
+import type { CatchUpGroup } from '../pages/CatchUpPlan';
 import type { Course } from '../pages/StudentGoals';
 import type { Profile } from '../pages/StudentProfile';
 import { ErrorNote } from './ui';
@@ -35,9 +36,24 @@ export function GoalLine({ studentId }: { studentId: string }) {
   ));
 }
 
+const loadCatchUp = (id: string) => () => api<{ groups: CatchUpGroup[] }>(`/catch-up/${id}`);
+const missedOf = (groups: CatchUpGroup[] | undefined) => (groups ?? []).filter((g) => !g.plan).reduce((n, g) => n + g.missed.length, 0);
+
+/** The way into the catch-up plan. Absent when there is nothing to catch up on. */
+export function CatchUpLine({ groups, studentId }: { groups: CatchUpGroup[] | undefined; studentId: string }) {
+  const steps = (groups ?? []).flatMap((g) => g.plan?.items ?? []), missed = missedOf(groups);
+  if (!steps.length && !missed) return null;
+  return <p className="catch-line"><Link to={`/students/${studentId}/catch-up`}>{steps.length ? `Catch-up plan: ${steps.filter((x) => x.doneOn).length} of ${steps.length} done` : `Missed ${missed === 1 ? 'a topic' : `${missed} topics`}. Make a catch-up plan`}</Link></p>;
+}
+export const useCatchUp = (studentId: string) => useLoad(loadCatchUp(studentId), [studentId]).data?.groups;
+
 export function StudentGlance({ p, onAll, onChange }: { p: Profile; onAll: () => void; onChange: () => void }) {
-  const g = glance(p);
-  const [note, setNote] = useState<string | null>(g.to ? null : '');
+  const catchUp = useCatchUp(p.student.id);
+  const missed = missedOf(catchUp), first = p.student.displayName.split(' ')[0]!;
+  const usual = glance(p);
+  // Several missed topics come first: the next classes build on them.
+  const g = missed >= 2 ? { fact: catchUp!.some((x) => x.isNew && x.missed.length) ? `${first} is new and has ${missed} topics to catch up on.` : `${first} missed ${missed} topics.`, to: `/students/${p.student.id}/catch-up`, action: 'Make a catch-up plan' } : usual;
+  const [note, setNote] = useState<string | null>(usual.to ? null : '');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const taken = p.attendance.filter((a) => a.status);
@@ -53,6 +69,7 @@ export function StudentGlance({ p, onAll, onChange }: { p: Profile; onAll: () =>
       <p className="muted" style={{ margin: 0 }}>{p.student.displayName}{p.groups[0] ? `, ${p.groups[0].name}` : ''}</p>
       <h1>{g.fact}</h1>
       {g.to && <Link className="btn primary wide" to={g.to}>{g.action}</Link>}
+      {missed < 2 && <CatchUpLine groups={catchUp} studentId={p.student.id} />}
       <GoalLine studentId={p.student.id} />
       <dl className="facts">
         {taken.length > 0 && <div><dt>Classes</dt><dd>Came to {came} of {taken.length}</dd></div>}

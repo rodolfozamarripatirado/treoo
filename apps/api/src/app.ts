@@ -36,6 +36,7 @@ import { vocabRoutes } from './routes/vocab.js';
 import { dashboardRoutes } from './routes/dashboard.js';
 import { studentRoutes } from './routes/students.js';
 import { academyRoutes } from './routes/academy.js';
+import { catchUpPortalRoutes, catchUpRoutes } from './routes/catch-up.js';
 import { curriculumRoutes } from './routes/curriculum.js';
 import { assessmentRoutes } from './routes/assessments.js';
 import { calendarRoutes } from './routes/calendar.js';
@@ -132,6 +133,8 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   await app.register(materialRoutes, { prefix: '/api/materials' });
   await app.register(libraryRoutes, { prefix: '/api/library' });
   await app.register(reportRoutes, { prefix: '/api/reports' });
+  await app.register(catchUpRoutes, { prefix: '/api/catch-up' });
+  await app.register(catchUpPortalRoutes, { prefix: '/api/portal/catch-up' });
   await app.register(outcomeRoutes, { prefix: '/api/outcomes' });
   await app.register(lessonRoutes, { prefix: '/api/lessons' });
   await app.register(aiRoutes, { prefix: '/api/ai' });

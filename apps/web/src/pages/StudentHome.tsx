@@ -1,6 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, fmtDate } from '../api';
+import { CatchUp } from '../components/CatchUp';
 import { CheckIn } from '../components/CheckIn';
 import { Treo } from '../components/Treo';
 import { ErrorNote, Loading } from '../components/ui';
@@ -47,6 +48,7 @@ export function StudentHome() {
         {!arriving && (pending && !c?.checkIn && !c?.attendance && !isSkipped(pending.sessionId)
           ? <div className="next"><span><b>How was your class?</b><span>With {pending.teacherName.split(' ')[0]}, {fmtDate(pending.scheduledOn)}</span></span><Link className="go-s" to={`/me/opinion/${pending.sessionId}`}>Tell us</Link></div>
           : <NextClass c={c} today={data.today} />)}
+        {!arriving && <CatchUp />}
         <nav className="four" aria-label="Treoo">
           <Link className="sky" to="/me/practice"><img src={practise} alt="" />Practise</Link>
           <Link className="coral" to="/me/tasks"><img src={tasks} alt="" />Tasks{data.tasksToDo > 0 && <em>{data.tasksToDo}<span className="sr-only"> to do</span></em>}</Link>
