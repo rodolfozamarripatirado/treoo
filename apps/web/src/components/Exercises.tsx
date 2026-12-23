@@ -32,7 +32,7 @@ export function ExerciseEditor({ initial, onSave, onCancel }: { initial?: Exerci
         </label>
         <label className="field">Points<input type="number" min={1} max={100} value={e.points ?? 1} onChange={(x) => setE({ ...e, points: Math.max(1, Number(x.target.value) || 1) })} /></label>
       </div>
-      <label className="field">{e.type === 'gap_fill' ? 'Text with gaps' : 'Question'}{e.type === 'gap_fill' && <span className="hint">Put each answer in double braces: I {'{{have been}}'} to Scotland. Accept alternatives with |, e.g. {'{{Have|Has}}'}.</span>}<textarea rows={2} value={e.prompt} onChange={(x) => setE({ ...e, prompt: x.target.value })} /></label>
+      <label className="field">{e.type === 'gap_fill' ? 'Text with gaps' : 'Question'}{e.type === 'gap_fill' && <span className="hint">Put each answer in double braces: I {'{{have been}}'} to Scotland. (be) Add the base word in brackets so only one answer fits. Accept alternatives with |, e.g. {'{{have been|’ve been}}'}.</span>}<textarea rows={2} value={e.prompt} onChange={(x) => setE({ ...e, prompt: x.target.value })} /></label>
       {e.type === 'single_choice' && (
         <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
           <legend className="small" style={{ fontWeight: 700, marginBottom: 6 }}>Options — select the correct one</legend>

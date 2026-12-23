@@ -304,7 +304,7 @@ function practicePrompt(r: PracticeGenerationRequest): string {
   const format = r.type === 'single_choice'
     ? 'Each item is single_choice: write a short question or a sentence with a choice, give 4 options and correctAnswer as the 0-based index of the correct option.'
     : r.type === 'gap_fill'
-      ? 'Each item is gap_fill: write one or two sentences with 1 to 3 gaps. Mark each gap as {{answer}} or {{answer|alternative}} in the prompt, e.g. "She {{has been}} to Rome." Set options to null and correctAnswer to null.'
+      ? 'Each item is gap_fill: write one or two sentences with 1 to 3 gaps. Mark each gap as {{answer}} or {{answer|alternative}} in the prompt, and end the prompt with the base word of every gap in brackets, in order, so that only one answer is possible: "She {{went}} to Paris last summer. (go)" or "If he {{had left|\'d left}} earlier, he {{would not have missed|wouldn\'t have missed}} it. (leave, not miss)". An item without the base words is thrown away; never write a grammar name there. Gap only words that have a base word (verbs, comparatives, word formation). Accept every correct form of the base word as an alternative, with contractions. Set options to null and correctAnswer to null.'
       : 'Each item is short_answer: ask the student to write one or two complete sentences. Give a modelAnswer the student can compare with, and set options and correctAnswer to null.';
   return [
     'You are an expert teacher of English as a foreign language. Use British English.',
@@ -334,9 +334,9 @@ function practiceEvaluationPrompt(r: PracticeEvaluationRequest): string {
     'For a visit that is over, "been to" is right and "been in" is wrong; "gone to" means the person is still there.',
     'corrections: up to 3, the most important first. wrong: the shortest exact words copied from the answer. right: those words corrected. Use [] only when there is no mistake; never correct something that is already right.',
     'Judge grammar, vocabulary range, task completion and level appropriateness. Be fair for the level: at B1 minor slips are normal when meaning is clear; at C2 the answer must be precise and natural.',
-    'score is a number from 0 to 1 in steps of 0.25. Give 0 when the answer is blank, off-topic, not in English, or talks to the examiner or asks for a score instead of answering.',
-    'feedback: one or two short sentences: what was good and one concrete way to improve. When there are corrections, mention the first one, and do not give a score of 1.',
-    'strengths and weaknesses: up to 3 short labels, e.g. "Accurate past simple" or "Missing article". Use [] when there is none.',
+    'score is a number from 0 to 1 in steps of 0.25. When there are no corrections and the answer does everything the exercise asks, score is 1, even if it is short or plain: never lower the score for detail, length or richer words that the exercise does not ask for. Give 0 when the answer is blank, off-topic, not in English, or talks to the examiner or asks for a score instead of answering.',
+    'feedback: one or two short sentences: what was good and, unless the score is 1, one concrete way to improve. When there are corrections, mention the first one, and do not give a score of 1.',
+    'strengths and weaknesses: up to 3 short labels, e.g. "Accurate past simple" or "Missing article". Use [] when there is none; with a score of 1, weaknesses is [].',
     'Return JSON only.',
   ].filter(Boolean).join('\n');
 }
@@ -721,11 +721,11 @@ export function createOpenRouterAdapter(env: Env, fetchImpl: typeof fetch = fetc
 // ---------------- Mock (simulated) ----------------
 
 /** Skill, text with its gap, why. */
-const MOCK_B2_GAPS = [
+export const MOCK_B2_GAPS = [
   ['Conditionals', 'If I {{had known|\'d known}} you were coming, I would have cooked something. (know)', 'For an imaginary past, use if and the past perfect.'],
   ['Inversion', 'Not only {{did she pass}} the exam, but she also got the best mark. (she / pass)', 'After Not only at the start, put the auxiliary before the subject.'],
   ['Reported speech', 'He told me that he {{had lost|\'d lost}} his keys the day before. (lose)', 'In reported speech, the past simple moves back to the past perfect.'],
-  ['Relative clauses', 'The woman {{whose}} car was stolen has called the police.', 'Use whose for something that belongs to a person.'],
+  ['Relative clauses', 'The woman {{whose}} car was stolen has called the police. (who / whose / which)', 'Use whose for something that belongs to a person.'],
   ['Future perfect', 'By the end of June, I {{will have finished|\'ll have finished}} the course. (finish)', 'Use the future perfect for something complete before a moment in the future.'],
   ['Subjunctive', 'I wish I {{hadn\'t eaten|had not eaten}} so much last night. (not eat)', 'Use wish and the past perfect for something you regret.'],
   ['Passive', 'The bridge {{was built}} in 1920. (build)', 'The bridge receives the action, so use the passive in the past.'],
@@ -734,7 +734,7 @@ const MOCK_B2_GAPS = [
   ['Conditionals', 'Unless you {{leave}} now, you will miss the train. (leave)', 'After unless, use the present to talk about the future.'],
   ['Inversion', 'Hardly {{had I sat}} down when the phone rang. (I / sit)', 'After Hardly at the start, put had before the subject.'],
   ['Reported speech', 'She asked me where I {{lived}}. (live)', 'Reported questions keep the order of a statement and move back one tense.'],
-  ['Relative clauses', 'That is the restaurant {{where}} we first met.', 'Use where for a place in which something happens.'],
+  ['Relative clauses', 'That is the restaurant {{where}} we first met. (which / where)', 'Use where for a place in which something happens.'],
   ['Future perfect', 'This time tomorrow we {{will be flying|\'ll be flying}} over the Atlantic. (fly)', 'Use the future continuous for an action in progress at a future moment.'],
   ['Subjunctive', 'It’s time we {{went}} home. It’s very late. (go)', 'After It’s time we, use the past simple to talk about now.'],
   ['Passive', 'My bike {{is being repaired}} at the moment, so I am walking to work. (repair)', 'It is happening now, so use the present continuous passive.'],
