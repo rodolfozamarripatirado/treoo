@@ -50,6 +50,7 @@ a { color: var(--route-ink); }
 .nav a.active { background: rgba(255,228,92,.14); color: var(--mark); }
 .rail-foot { margin-top: auto; font-size: .85rem; color: rgba(255,255,255,.7); padding: 0 6px; }
 .rail-foot button { background: none; border: 0; color: var(--mark); padding: 0; font: inherit; cursor: pointer; text-decoration: underline; }
+.rail-foot a { display: block; color: var(--mark); }
 main.page { padding: 28px clamp(16px, 3vw, 44px) 80px; min-width: 0; max-width: 1360px; }
 
 @media (max-width: 860px) {

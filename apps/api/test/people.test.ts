@@ -18,7 +18,7 @@ const call = async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, sid:
   return { status: r.statusCode, body: r.json(), sid: r.cookies.find((x) => x.name === 'treoo_sid')?.value ?? '' };
 };
 const login = (email: string, password = DEMO_PASSWORD) => call('POST', '/auth/login', null, { email, password });
-const add = async (name: string, role: string) => (await call('POST', '/people', olivia, { displayName: name, email: `${name.toLowerCase()}@northbridge.demo`, role, password: NEW_PASSWORD })).body.id as string;
+const add = async (name: string, role: string) => (await call('POST', '/people', olivia, { displayName: name, email: `${name.toLowerCase()}@school.example`, role, password: NEW_PASSWORD })).body.id as string;
 const names = async (url: string) => (await call('GET', url)).body.map((p: { displayName: string }) => p.displayName);
 const count = async (table: string, col: string, id: string) =>
   (await db.execute<{ n: number }>(sql`select count(*)::int as n from ${sql.raw(`treoo.${table}`)} where ${sql.raw(col)} = ${id}`)).rows[0]!.n;
@@ -83,7 +83,7 @@ describe('removing a person', () => {
   it('nobody removes themselves, so a school always keeps an admin', async () => {
     expect((await call('DELETE', `/people/${IDS.admin}`)).status).toBe(400);
     const eva = await add('Eva', 'admin');
-    const evaSid = (await login('eva@northbridge.demo', NEW_PASSWORD)).sid;
+    const evaSid = (await login('eva@school.example', NEW_PASSWORD)).sid;
     const both = await Promise.all([call('DELETE', `/people/${eva}`), call('DELETE', `/people/${IDS.admin}`, evaSid)]);
     expect(both.filter((r) => r.status === 200)).toHaveLength(1);
     if (both[1]!.status === 200) { await call('POST', `/people/${IDS.admin}/restore`, evaSid); olivia = (await login('olivia@northbridge.demo')).sid; }
@@ -93,10 +93,10 @@ describe('removing a person', () => {
 describe('correcting a name or an email', () => {
   it('the person signs in with the new email and the same password', async () => {
     const id = await add('Marai', 'student');
-    expect((await call('PUT', `/people/${id}`, olivia, { displayName: 'Maria', email: 'maria@northbridge.demo' })).body).toMatchObject({ displayName: 'Maria', email: 'maria@northbridge.demo' });
+    expect((await call('PUT', `/people/${id}`, olivia, { displayName: 'Maria', email: 'maria@school.example' })).body).toMatchObject({ displayName: 'Maria', email: 'maria@school.example' });
     expect(await names('/people')).toContain('Maria');
-    expect((await login('marai@northbridge.demo', NEW_PASSWORD)).status).toBe(401);
-    expect((await login('maria@northbridge.demo', NEW_PASSWORD)).status).toBe(200);
+    expect((await login('marai@school.example', NEW_PASSWORD)).status).toBe(401);
+    expect((await login('maria@school.example', NEW_PASSWORD)).status).toBe(200);
     const taken = await call('PUT', `/people/${id}`, olivia, { displayName: 'Maria', email: 'SAM@northbridge.demo' });
     expect(taken.status).toBe(409);
     expect(JSON.stringify(taken.body)).not.toContain('Sam ');
@@ -105,7 +105,7 @@ describe('correcting a name or an email', () => {
   it('an account that another school knows, now or before, is not changed from here', async () => {
     const id = await add('Shared', 'teacher');
     const other = (await db.execute<{ id: string }>(sql`select academy_id as id from treoo.membership where user_id = ${IDS.bruno}`)).rows[0]!.id;
-    const change = () => call('PUT', `/people/${id}`, olivia, { displayName: 'Mine', email: 'mine@northbridge.demo' });
+    const change = () => call('PUT', `/people/${id}`, olivia, { displayName: 'Mine', email: 'mine@school.example' });
     await db.execute(sql`insert into treoo.membership (academy_id, user_id, role) values (${other}, ${id}, 'teacher')`);
     expect((await change()).status).toBe(409);
     await db.execute(sql`delete from treoo.membership where academy_id = ${other} and user_id = ${id}`);

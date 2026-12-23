@@ -1,10 +1,11 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { COOKIE_NAME, openSession } from '../auth/context.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { academy, appUser, authSession, membership } from '../db/schema.js';
-import { HttpError, forbidden } from '../lib/errors.js';
+import { isShared } from '../lib/accounts.js';
+import { HttpError, badRequest, forbidden } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 
 // Real dummy hash so unknown emails cost the same as a wrong password (no account enumeration by timing).
@@ -53,11 +54,30 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true };
   });
 
+  /** People who only try Treoo have no password. */
+  const hasPassword = async (userId: string) =>
+    (await db.select({ id: appUser.id }).from(appUser).where(and(eq(appUser.id, userId), sql`${appUser.passwordHash} <> '!'`))).length > 0;
+
+  app.post('/password', { config: { rateLimit: { max: 10, timeWindow: '1 minute', keyGenerator: (req) => req.auth?.userId ?? req.ip } } }, async (req) => {
+    const a = req.auth;
+    if (!a) throw new HttpError(401, 'unauthenticated', 'Please sign in to continue.');
+    const b = parse(z.object({ current: z.string().min(1, 'Enter the password you use now.').max(200), next: z.string().min(10, 'Use at least 10 characters.').max(200) }), req.body);
+    if (isShared(a.email)) throw forbidden('This demo account is shared, so its password stays the same.');
+    await db.transaction(async (tx) => {
+      const [user] = await tx.select().from(appUser).where(eq(appUser.id, a.userId)).for('update');
+      if (!user || !await verifyPassword(user.passwordHash, b.current)) throw badRequest('The password you use now is not correct.');
+      if (b.next === b.current) throw badRequest('Choose a password different from the one you have now.');
+      await tx.update(appUser).set({ passwordHash: await hashPassword(b.next), passwordOwn: true }).where(eq(appUser.id, a.userId));
+      await tx.delete(authSession).where(and(eq(authSession.userId, a.userId), ne(authSession.tokenHash, a.tokenHash)));
+    });
+    return { ok: true };
+  });
+
   app.get('/me', async (req) => {
     const a = req.auth;
     if (!a) throw new HttpError(401, 'unauthenticated', 'Please sign in to continue.');
     return {
-      user: { id: a.userId, email: a.email, displayName: a.displayName },
+      user: { id: a.userId, email: a.email, displayName: a.displayName, canChangePassword: !isShared(a.email) && await hasPassword(a.userId) },
       active: a.academyId ? { academyId: a.academyId, role: a.role } : null,
       memberships: await memberships(a.userId),
     };

@@ -6,7 +6,7 @@ import { hashPassword } from '../auth/password.js';
 import type { Db } from '../db/client.js';
 import { academy, appUser, authSession, enrollment, formerMember, membership, studentGroup } from '../db/schema.js';
 import { readTrial } from '../db/seed-trial.js';
-import { accountEmail, isTrial, mustRestore, usedElsewhere } from '../lib/accounts.js';
+import { accountEmail, isShared, isTrial, mustRestore, usedElsewhere } from '../lib/accounts.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { invite } from '../lib/invitations.js';
 import { parse, reqText, uuidParam } from '../lib/validate.js';
@@ -82,6 +82,7 @@ export const peopleRoutes: FastifyPluginAsync = async (app) => {
       if (await usedElsewhere(tx, id, c.academyId)) throw conflict('This person also uses Treoo in another school, so their name and email cannot be changed from here.');
       let email = p.email;
       if (body.email.toLowerCase() !== p.email.toLowerCase()) {
+        if (isShared(p.email)) throw badRequest('This demo account is shared. You can change the name, but not the email.');
         if (readTrial(p.email)) throw badRequest('This is a made-up person of the trial school. You can change the name, but not the email.');
         email = accountEmail(req.auth!.email, body.email);
         if (readTrial(email.toLowerCase())) throw badRequest('That email cannot be used here.');

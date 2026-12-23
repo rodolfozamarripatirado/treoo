@@ -56,6 +56,7 @@ export function Shell() {
           <AcademySwitch />
           <TrialBox role={role} />
           {MENU[role].length > 0 && <nav aria-label="More pages">{MENU[role].map(([to, label]) => <NavLink key={to} to={to} onClick={() => setMenu(false)}>{label}</NavLink>)}</nav>}
+          {me?.user.canChangePassword && <Link className="btn quiet" to="/password" onClick={() => setMenu(false)}>Change password</Link>}
           <button className="btn" onClick={signOut}>Sign out</button>
         </div>
       </Dialog>
@@ -68,6 +69,7 @@ export function Shell() {
         <div className="rail-foot">
           {!mobile && <TrialBox role={role} folded />}
           <div>{me?.user.displayName}</div>
+          {me?.user.canChangePassword && <Link to="/password">Change password</Link>}
           <button onClick={signOut}>Sign out</button>
         </div>
       </nav>

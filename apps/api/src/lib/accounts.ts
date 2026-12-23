@@ -7,6 +7,9 @@ const trialCode = (email: string | undefined) => /[@.]([a-z0-9]{12})\.try$/i.exe
 
 export const isTrial = (email: string) => trialCode(email) !== null;
 
+/** Demo accounts are shared by everybody who tries the installation, so nobody may lock the others out. */
+export const isShared = (email: string) => /\.demo$/i.test(email);
+
 /**
  * Address under which an administrator may add somebody. Anyone can run a trial school, so its people get an
  * address of that school: they never touch an account of another school, nor take the address of a real person

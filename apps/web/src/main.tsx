@@ -18,6 +18,7 @@ import { StudentQuiz } from './pages/StudentQuiz';
 import { Classes, ClassDetail } from './pages/Classes';
 import { Present } from './pages/Present';
 import { Groups, GroupDetail } from './pages/Groups';
+import { Password } from './pages/Password';
 import { People } from './pages/People';
 import { Progress } from './pages/Progress';
 import { MyClasses, MyClass, MyTasks, MyProgress } from './pages/Student';
@@ -106,6 +107,7 @@ function App() {
         <Route path="/feedback" element={<MyFeedback />} />
         <Route path="/groups" element={<Groups />} />
         <Route path="/groups/:id" element={<GroupDetail />} />
+        <Route path="/password" element={<Password />} />
         <Route path="/people" element={<People />} />
         <Route path="/progress" element={<Progress />} />
         <Route path="/me" element={<StudentHome />} />

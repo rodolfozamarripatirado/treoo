@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { ctx, hashToken } from '../auth/context.js';
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { academy, appUser, authSession, candidate, invitation, membership } from '../db/schema.js';
+import { isShared } from '../lib/accounts.js';
 import { HttpError, badRequest, forbidden, notFound } from '../lib/errors.js';
 import { finishHire } from '../lib/invitations.js';
 import { parse, uuidParam } from '../lib/validate.js';
@@ -34,12 +35,12 @@ export const invitationRoutes: FastifyPluginAsync = async (app) => {
   /** What the person sees after opening the link. The secret travels in the body, so it stays out of the server log. */
   app.post('/open', limit, async (req) => {
     const { token } = parse(z.object({ token: Token }), req.body);
-    const [i] = await db.select({ userId: invitation.userId, role: invitation.role, academyName: academy.name, passwordOwn: appUser.passwordOwn })
+    const [i] = await db.select({ userId: invitation.userId, role: invitation.role, academyName: academy.name, passwordOwn: appUser.passwordOwn, email: appUser.email })
       .from(invitation).innerJoin(academy, eq(academy.id, invitation.academyId)).innerJoin(appUser, eq(appUser.id, invitation.userId))
       .where(and(eq(invitation.tokenHash, hashToken(token)), gt(invitation.expiresAt, new Date())));
     if (!i) throw gone();
     const mine = req.auth?.userId === i.userId;
-    return { academyName: i.academyName, role: i.role, signedIn: !!req.auth, mine, newPassword: mine && !i.passwordOwn };
+    return { academyName: i.academyName, role: i.role, signedIn: !!req.auth, mine, newPassword: mine && !i.passwordOwn && !isShared(i.email) };
   });
 
   /**
@@ -55,7 +56,7 @@ export const invitationRoutes: FastifyPluginAsync = async (app) => {
       if (!i) throw gone();
       if (i.userId !== a.userId) throw forbidden('This invitation is for another account. Sign out and sign in with the account the school invited.');
       const [user] = await tx.select().from(appUser).where(eq(appUser.id, a.userId)).for('update');
-      if (!user!.passwordOwn) {
+      if (!user!.passwordOwn && !isShared(user!.email)) {
         if (!b.password) throw badRequest('Choose a new password first.');
         if (await verifyPassword(user!.passwordHash, b.password)) throw badRequest('Choose a password different from the one you have now.');
         await tx.update(appUser).set({ passwordHash: await hashPassword(b.password), passwordOwn: true }).where(eq(appUser.id, a.userId));

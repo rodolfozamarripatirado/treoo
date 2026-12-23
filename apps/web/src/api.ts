@@ -53,7 +53,7 @@ export const today = () => new Date().toISOString().slice(0, 10);
 // ---- Shared types ----
 export type Role = 'admin' | 'teacher' | 'student';
 export interface Me {
-  user: { id: string; email: string; displayName: string };
+  user: { id: string; email: string; displayName: string; canChangePassword: boolean };
   active: { academyId: string; role: Role } | null;
   memberships: { academyId: string; academyName: string; role: Role }[];
 }
