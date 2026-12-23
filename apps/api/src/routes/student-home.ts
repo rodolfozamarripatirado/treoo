@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { ctx, type Ctx } from '../auth/context.js';
 import { attendance, attendanceCheckIn, classSession, enrollment, room, site, studentGroup } from '../db/schema.js';
 import { classMoment, locate, suggestedStatus } from '../lib/check-in.js';
+import { dailyState } from '../lib/daily-practice.js';
 import { conflict, notFound } from '../lib/errors.js';
 import { academyTimeZone, localToday } from '../lib/schedule.js';
 import { parse, uuidParam } from '../lib/validate.js';
@@ -47,7 +48,7 @@ export const studentHomeRoutes: FastifyPluginAsync = async (app) => {
       canCheckIn: next.moment === 'open' && !next.s.attendance, usesLocation: next.s.latitude !== null && next.s.longitude !== null,
       attendance: next.s.attendance, checkIn: next.s.checkIn, checkedInAt: next.s.checkedInAt,
     };
-    return { today, class: view ?? null, tasksToDo: tasks.rows[0]!.n };
+    return { today, class: view ?? null, tasksToDo: tasks.rows[0]!.n, daily: await dailyState(db, c, today) };
   });
 
   /**

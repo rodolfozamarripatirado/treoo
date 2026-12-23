@@ -13,6 +13,7 @@ import { isSkipped, type PendingOpinion } from './StudentOpinion';
 
 interface Home {
   today: string; tasksToDo: number;
+  daily: { status: 'new' | 'active' | 'done'; answered: number; total: number; mistakes: number; topic: string };
   class: null | {
     id: string; scheduledOn: string; startTime: string | null; endTime: string | null; topic: string | null; groupName: string; roomName: string | null; siteName: string | null;
     canCheckIn: boolean; usesLocation: boolean; attendance: string | null; checkIn: 'at_school' | 'unverified' | null;
@@ -40,7 +41,7 @@ export function StudentHome() {
         <img src={pal} alt="" />
         {arriving
           ? <CheckIn sessionId={c.id} usesLocation={c.usesLocation} name={first} detail={[c.startTime ? `Class at ${c.startTime}` : 'Class today', c.roomName].filter(Boolean).join(', ')} onDone={arrived} />
-          : <AskToPractise name={first} />}
+          : data.daily.status === 'done' ? <AskToPractise name={first} /> : <DailyPractice name={first} d={data.daily} />}
       </section>
       <div className="under">
         {/* Right after "I'm here", the student needs to see that it worked before anything else. */}
@@ -58,13 +59,25 @@ export function StudentHome() {
   );
 }
 
+/** The one thing to do today, chosen by Treoo: old mistakes first, then the latest class. */
+function DailyPractice({ name, d }: { name: string; d: Home['daily'] }) {
+  const fix = d.mistakes ? `${d.mistakes} ${d.mistakes === 1 ? 'mistake' : 'mistakes'} to fix, then ` : 'Today: ';
+  return (
+    <>
+      <h1>Hi {name}, ready for 5 minutes?</h1>
+      <p>{d.status === 'active' ? `You’ve done ${d.answered} of ${d.total}.` : `${fix}${d.topic}`}</p>
+      <Link className="go" to="/me/daily">{d.status === 'active' && d.answered > 0 ? 'Keep going' : 'Start'}</Link>
+    </>
+  );
+}
+
 function AskToPractise({ name }: { name: string }) {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const go = (e: FormEvent) => { e.preventDefault(); navigate(`/me/practice${q.trim() ? `?topic=${encodeURIComponent(q.trim())}` : ''}`); };
   return (
     <>
-      <h1>Hi {name}, what do you want to practise?</h1>
+      <h1>Well done today, {name}! Want to practise more?</h1>
       <form className="tell" onSubmit={go}>
         <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="What do you want to practise?" placeholder="Talking about my job" maxLength={600} autoComplete="off" enterKeyHint="go" />
         <button aria-label="Practise this"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg></button>

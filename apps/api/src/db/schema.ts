@@ -454,7 +454,11 @@ export const practiceSession = treoo.table('practice_session', {
   academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'restrict' }),
   studentId: uuid('student_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
   topic: text('topic').notNull(),
-  /** active = exercises left; completed = all 100 answered and summarised. */
+  /** Set on the short daily practice: the academy's date it belongs to. Null for the sets a student asks for. */
+  dailyOn: date('daily_on'),
+  /** Exercises in the whole set. */
+  total: integer('total').notNull().default(100),
+  /** active = exercises left; completed = all of them answered. */
   status: text('status').notNull().default('active'),
   origin: text('origin').notNull().default('mock'),
   summary: jsonb('summary').$type<PracticeSummary | null>(),
@@ -463,6 +467,7 @@ export const practiceSession = treoo.table('practice_session', {
 }, (t) => [
   check('practice_topic_not_blank', sql`length(btrim(${t.topic})) > 0`),
   index('practice_session_student_idx').on(t.academyId, t.studentId, t.createdAt),
+  uniqueIndex('practice_session_daily_uq').on(t.studentId, t.dailyOn),
 ]);
 
 /** A generated exercise. Stages go from B1 multiple choice up to C2 full sentences. */
@@ -481,6 +486,8 @@ export const practiceItem = treoo.table('practice_item', {
   correctAnswer: jsonb('correct_answer').$type<number | string[][] | null>(),
   modelAnswer: text('model_answer'),
   explanation: text('explanation'),
+  /** A question the student got wrong before, brought back: 'item:<id>' or 'exercise:<id>' of the original. */
+  sourceKey: text('source_key'),
   createdAt: createdAt(),
 }, (t) => [
   uniqueIndex('practice_item_session_position_uq').on(t.sessionId, t.position),

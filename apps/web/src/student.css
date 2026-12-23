@@ -35,6 +35,8 @@
 .shell-student .hello p.fine { font-size: .9rem; color: #d6defd; text-align: center; margin-top: 10px; }
 .shell-student .hello button { font: 700 1.2rem var(--display); cursor: pointer; }
 .shell-student .hello .go { min-height: 62px; margin-top: 14px; border: 0; border-radius: 22px; background: var(--mark); color: var(--ink); }
+.shell-student .hello a.go { grid-column: 1 / -1; display: grid; place-items: center; font: 700 1.2rem var(--display); text-decoration: none; }
+.shell-student .hello > p { grid-column: 1 / -1; }
 .shell-student .hello .go:disabled { opacity: .75; cursor: progress; }
 .shell-student .hello .plain { min-height: 48px; margin-top: 4px; border: 0; background: none; color: #fff; font: 700 1rem var(--body); text-decoration: underline; text-underline-offset: 4px; }
 .shell-student .hello :focus-visible { outline-color: var(--mark); }
@@ -124,3 +126,17 @@
 .shell-student .flashcard { background: var(--blue); border-radius: 30px; }
 .shell-student .sheet-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .shell-student .sheet-actions .btn { flex: 1; min-width: 120px; }
+
+/* ---------- Five minutes a day ---------- */
+.shell-student .dots { display: flex; gap: 6px; margin-bottom: 20px; }
+.shell-student .dots i { flex: 1; height: 12px; border-radius: 6px; background: var(--rule); }
+.shell-student .dots .now { background: var(--blue); } .shell-student .dots .yes { background: #3fb67c; } .shell-student .dots .no { background: #ffb3a1; }
+.shell-student .quiz h1 { font-size: 1.5rem; line-height: 1.2; }
+.shell-student .why { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--blue); font-weight: 700; }
+.shell-student .gaps { font: 700 1.4rem/2.1 var(--display); }
+.shell-student .gaps b { color: var(--blue); border-bottom: 3px solid var(--mark); }
+.shell-student .choice.wrong { border-color: #ffb3a1; background: #fff0ec; }
+.shell-student .ready { justify-items: stretch; text-align: center; padding-top: 12px; }
+.shell-student .ready > img { width: 150px; justify-self: center; }
+.shell-student .ready .tally { font-size: 1.2rem; } .shell-student .ready .tally b { font: 700 1.6rem var(--display); }
+.shell-student .ready .fact, .shell-student .ready .next { text-align: left; }

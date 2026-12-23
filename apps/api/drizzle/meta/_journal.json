@@ -71,6 +71,13 @@
       "when": 1798035766042,
       "tag": "0009_library_and_outcomes",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798039281790,
+      "tag": "0010_daily_practice",
+      "breakpoints": true
     }
   ]
 }

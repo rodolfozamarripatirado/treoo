@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { keepCorrect } from '../ai/answer-check.js';
@@ -6,8 +6,10 @@ import { AiUnavailableError, PracticeSummarySchema, type PracticeItemDraft, type
 import { ctx, type Ctx } from '../auth/context.js';
 import type { Db } from '../db/client.js';
 import { practiceAnswer, practiceItem, practiceSession } from '../db/schema.js';
+import { DAILY_TOTAL, dailyFocus, dailyResult, findDaily, openMistakes, type Mistake } from '../lib/daily-practice.js';
 import { HttpError, badRequest, notFound } from '../lib/errors.js';
 import { hiderFor, type Hider } from '../lib/privacy.js';
+import { academyTimeZone, localToday } from '../lib/schedule.js';
 import { parse } from '../lib/validate.js';
 import { gapAnswers, maskPrompt } from './exercises.js';
 
@@ -70,8 +72,19 @@ function toGenerated(raw: PracticeItemDraft, stage: Stage, position: number, top
 function sessionView(s: typeof practiceSession.$inferSelect, answered: number) {
   return {
     id: s.id, topic: s.topic, status: s.status, origin: s.origin, summary: s.summary,
-    createdAt: s.createdAt, completedAt: s.completedAt, answered, total: PRACTICE_TOTAL,
+    createdAt: s.createdAt, completedAt: s.completedAt, answered, total: s.total,
   };
+}
+
+/** A question answered wrong before, ready to ask again. Null when it can no longer be graded. */
+function fromMistake(m: Mistake): (GeneratedRow & { sourceKey: string }) | null {
+  const base = { position: 0, cefr: m.cefr, skill: m.skill, explanation: m.explanation, modelAnswer: null, sourceKey: m.key };
+  if (m.type === 'gap_fill') {
+    const gaps = gapAnswers(m.prompt);
+    return gaps.length && gaps.every((g) => g.length) ? { ...base, stage: 'b1_gaps', type: 'gap_fill', prompt: m.prompt, options: null, correctAnswer: gaps } : null;
+  }
+  if (m.type === 'true_false') return typeof m.correctAnswer === 'boolean' ? { ...base, stage: 'b1_choice', type: 'single_choice', prompt: `True or false? ${m.prompt}`, options: ['True', 'False'], correctAnswer: m.correctAnswer ? 0 : 1 } : null;
+  return typeof m.correctAnswer === 'number' && m.options?.[m.correctAnswer] ? { ...base, stage: 'b1_choice', type: 'single_choice', prompt: m.prompt, options: m.options, correctAnswer: m.correctAnswer } : null;
 }
 
 async function loadSession(db: Db, c: Ctx, id: string) {
@@ -201,7 +214,7 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
     const c = ctx(req, 'student');
     const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
     const { s, items } = await loadSession(db, c, id);
-    if (s.status === 'active' && items.length < PRACTICE_TOTAL) void writeRest(c, id, s.topic);
+    if (s.status === 'active' && !s.dailyOn && items.length < s.total) void writeRest(c, id, s.topic);
     return reply.status(202).send({ ready: items.length });
   });
 
@@ -219,7 +232,7 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
     const c = ctx(req, 'student');
     const counts = await answeredBySession(c);
     const rows = await db.select().from(practiceSession)
-      .where(and(eq(practiceSession.academyId, c.academyId), eq(practiceSession.studentId, c.userId)))
+      .where(and(eq(practiceSession.academyId, c.academyId), eq(practiceSession.studentId, c.userId), isNull(practiceSession.dailyOn)))
       .orderBy(desc(practiceSession.createdAt)).limit(30);
     return rows.map((s) => sessionView(s, counts.get(s.id) ?? 0));
   });
@@ -232,7 +245,7 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
       from treoo.practice_answer where academy_id = ${c.academyId} and student_id = ${c.userId}`)).rows[0];
     const count = (await db.execute<{ sessions: number; completed: number }>(sql`
       select count(*)::int as sessions, count(*) filter (where status = 'completed')::int as completed
-      from treoo.practice_session where academy_id = ${c.academyId} and student_id = ${c.userId}`)).rows[0];
+      from treoo.practice_session where academy_id = ${c.academyId} and student_id = ${c.userId} and daily_on is null`)).rows[0];
     const rankingRows = (await db.execute<{ skill: string; attempts: number; accuracy: number }>(sql`
       select i.skill, count(*)::int as attempts, round(avg(a.score)::numeric, 2)::float as accuracy
       from treoo.practice_answer a join treoo.practice_item i on i.id = a.item_id
@@ -246,7 +259,7 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
     )).orderBy(desc(practiceSession.completedAt)).limit(1);
     const counts = await answeredBySession(c);
     const sessions = await db.select().from(practiceSession)
-      .where(and(eq(practiceSession.academyId, c.academyId), eq(practiceSession.studentId, c.userId)))
+      .where(and(eq(practiceSession.academyId, c.academyId), eq(practiceSession.studentId, c.userId), isNull(practiceSession.dailyOn)))
       .orderBy(desc(practiceSession.createdAt)).limit(10);
     return {
       totals: {
@@ -260,15 +273,14 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
   });
 
   /** One session with its exercises. Answer keys and model answers stay hidden until answered. */
-  app.get('/practice/:id', async (req) => {
-    const c = ctx(req, 'student');
-    const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
+  const detail = async (c: Ctx, id: string) => {
     const { s, items } = await loadSession(db, c, id);
     const answered = items.filter((r) => r.a).length;
     return {
       ...sessionView(s, answered), writing: writing.has(id),
+      daily: s.dailyOn && s.status === 'completed' ? dailyResult(items.map(({ i, a }) => ({ sourceKey: i.sourceKey, skill: i.skill, score: a?.score ?? null }))) : null,
       items: items.map(({ i, a }) => ({
-        id: i.id, position: i.position, stage: i.stage, cefr: i.cefr, type: i.type, skill: i.skill,
+        id: i.id, position: i.position, stage: i.stage, cefr: i.cefr, type: i.type, skill: i.skill, again: !!i.sourceKey,
         prompt: i.type === 'gap_fill' ? maskPrompt(i.prompt) : i.prompt,
         gaps: i.type === 'gap_fill' ? ((i.correctAnswer as string[][] | null)?.length ?? 0) : undefined,
         options: i.options ?? undefined, answered: !!a,
@@ -279,6 +291,69 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
         explanation: a ? i.explanation : undefined,
       })),
     };
+  };
+
+  app.get('/practice/:id', async (req) => detail(ctx(req, 'student'), parse(z.object({ id: z.string().uuid() }), req.params).id));
+
+  /** Questions already written for the student's own sets and never answered, for a day when the AI cannot write. */
+  const unanswered = async (c: Ctx, limit: number): Promise<GeneratedRow[]> => {
+    const rows = await db.select({ i: practiceItem }).from(practiceItem)
+      .innerJoin(practiceSession, eq(practiceSession.id, practiceItem.sessionId))
+      .leftJoin(practiceAnswer, eq(practiceAnswer.itemId, practiceItem.id))
+      .where(and(eq(practiceSession.academyId, c.academyId), eq(practiceSession.studentId, c.userId), isNull(practiceSession.dailyOn), isNull(practiceAnswer.id), inArray(practiceItem.type, ['single_choice', 'gap_fill'])))
+      .orderBy(desc(practiceSession.createdAt), asc(practiceItem.position)).limit(limit);
+    return rows.map(({ i }) => ({ position: 0, stage: i.stage, cefr: i.cefr, type: i.type as GeneratedRow['type'], skill: i.skill, prompt: i.prompt, options: i.options, correctAnswer: i.correctAnswer, modelAnswer: null, explanation: i.explanation }));
+  };
+
+  /** Past mistakes first, then new questions about the latest class. */
+  const writeDaily = async (c: Ctx, today: string) => {
+    const again = (await openMistakes(db, c)).flatMap((m) => fromMistake(m) ?? []);
+    const focus = await dailyFocus(db, c, today);
+    const seen = new Set(again.map(keyOf));
+    const people = await hiderFor(db, c);
+    const topic = [focus.topic, focus.objective].filter(Boolean).join('. ').slice(0, 600);
+    const missing = DAILY_TOTAL - again.length;
+    const gapStage = PRACTICE_STAGES[/^(B2|C)/i.test(focus.level ?? '') ? 2 : 1];
+    let origin = 'review';
+    const parts = await Promise.all(([[PRACTICE_STAGES[0], Math.ceil(missing / 2)], [gapStage, Math.floor(missing / 2)]] as const).map(async ([stage, want]) => {
+      const rows: GeneratedRow[] = [];
+      let failed: unknown = null;
+      try { await writeStage({ stage, topic, people, seen, want, have: 0, onBatch: async (r, o) => { rows.push(...r); origin = o; } }); } catch (e) { failed = e; }
+      return { rows, failed };
+    }));
+    for (const p of parts) if (p.failed && !(p.failed instanceof AiUnavailableError)) app.log.error(p.failed);
+    const fresh = parts.flatMap((p) => p.rows);
+    if (fresh.length < missing) {
+      for (const i of await unanswered(c, DAILY_TOTAL * 2)) {
+        if (fresh.length >= missing) break;
+        if (!seen.has(keyOf(i))) { seen.add(keyOf(i)); fresh.push(i); }
+      }
+    }
+    const rows = [...again, ...fresh];
+    if (!rows.length) {
+      const failed = parts.find((p) => p.failed)?.failed;
+      if (failed) requireAi(failed);
+      throw new HttpError(503, 'ai_incomplete', 'We couldn\u2019t prepare your practice. Please try again.');
+    }
+    await db.transaction(async (tx) => {
+      const [s] = await tx.insert(practiceSession).values({ academyId: c.academyId, studentId: c.userId, topic: focus.topic, origin, dailyOn: today, total: rows.length }).onConflictDoNothing().returning();
+      // Another device got there first: that set is today's.
+      if (s) await tx.insert(practiceItem).values(rows.map((r, position) => ({ ...r, position, academyId: c.academyId, sessionId: s.id })));
+    });
+  };
+  const preparing = new Map<string, Promise<void>>();
+
+  /** Today's five minutes. Nothing to choose: it opens the set of the day, writing it the first time. */
+  app.post('/practice/daily', { config: { rateLimit: { max: 20, timeWindow: '5 minutes', keyGenerator: perStudent } } }, async (req) => {
+    const c = ctx(req, 'student');
+    const today = localToday(await academyTimeZone(db, c.academyId));
+    if (!(await findDaily(db, c, today))) {
+      const key = `${c.academyId}:${c.userId}`;
+      const job = preparing.get(key) ?? writeDaily(c, today).finally(() => preparing.delete(key));
+      preparing.set(key, job);
+      await job;
+    }
+    return detail(c, (await findDaily(db, c, today))!.id);
   });
 
   /** Answer one exercise. Closed items are auto-scored; written answers are evaluated by the AI. */
@@ -344,7 +419,10 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
 
     const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(practiceAnswer).where(eq(practiceAnswer.sessionId, id))) as [{ n: number }];
     let completed = false;
-    if (n >= PRACTICE_TOTAL && session.status !== 'completed') {
+    if (n >= session.total && session.status !== 'completed' && session.dailyOn) {
+      await db.update(practiceSession).set({ status: 'completed', completedAt: new Date() }).where(eq(practiceSession.id, id));
+      completed = true;
+    } else if (n >= session.total && session.status !== 'completed') {
       const results = await skillResults(db, c.academyId, c.userId, id);
       const totalAttempts = results.reduce((sum, r) => sum + r.attempts, 0);
       const accuracy = totalAttempts ? results.reduce((sum, r) => sum + r.accuracy * r.attempts, 0) / totalAttempts : 0;

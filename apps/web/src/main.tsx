@@ -18,6 +18,7 @@ import { Groups, GroupDetail } from './pages/Groups';
 import { People } from './pages/People';
 import { Progress } from './pages/Progress';
 import { MyClasses, MyClass, MyTasks, MyProgress } from './pages/Student';
+import { StudentDaily } from './pages/StudentDaily';
 import { StudentHome } from './pages/StudentHome';
 import { StudentOpinion } from './pages/StudentOpinion';
 import { Today } from './pages/Today';
@@ -102,6 +103,7 @@ function App() {
         <Route path="/me/classes" element={<MyClasses />} />
         <Route path="/me/classes/:id" element={<MyClass />} />
         <Route path="/me/tasks" element={<MyTasks />} />
+        <Route path="/me/daily" element={<StudentDaily />} />
         <Route path="/me/practice" element={<Practice />} />
         <Route path="/me/practice/:id" element={<Practice />} />
         <Route path="/me/progress" element={<MyProgress />} />
