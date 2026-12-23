@@ -177,10 +177,18 @@ dialog::backdrop { background: rgba(27,35,64,.45); }
 .trial .btn[aria-pressed="true"] { background: #2346d8; border-color: #2346d8; color: #fff; opacity: 1; }
 .send-practice { border: 1px solid var(--rule); border-radius: 22px; padding: 14px; display: grid; gap: 10px; }
 .send-practice h2 { margin: 0; }
-.send-practice ol { margin: 0; padding: 0; list-style: none; }
-.send-practice ol > li { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; border-top: 1px solid var(--rule); padding: 10px 0; }
-.send-practice li p { margin: 0 0 4px; }
-.send-practice ul { margin: 0; padding-left: 20px; }
+.send-practice { scroll-margin-top: 72px; }
+.question-check { margin: 0; padding: 0; list-style: none; }
+.question-check > li { border-top: 1px solid var(--rule); padding: 12px 0; }
+.question-check p { margin: 0 0 4px; }
+.question-check ul { margin: 0; padding-left: 20px; }
+.question-check > li > .row { margin-top: 8px; }
+.question-check > .removed { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.option-row { flex-wrap: nowrap; }
+.option-row > label { display: grid; place-items: center; width: 44px; height: 44px; flex: none; }
+.option-row input[type='radio'] { width: 22px; min-height: 22px; }
+.stop-row { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; gap: 4px; }
+.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .demo-accounts { margin-top: 24px; font-size: .88rem; }
 .demo-accounts button { background: none; border: 0; padding: 4px 0; color: var(--route-ink); cursor: pointer; font: inherit; text-decoration: underline; text-align: left; }
 
