@@ -75,12 +75,13 @@ describe('trying Treoo without an account', () => {
     expect((await call('GET', '/auth/me', teacher)).status).toBe(401);
   });
 
-  it('gives every guest a different seat and says when the class is full', async () => {
+  it('makes every guest a new student with nothing answered yet and says when the class is full', async () => {
     const { trial } = (await call('GET', '/try', await enter('teacher'))).body;
-    const all = await Promise.all([1, 2, 3, 4].map((n) => call('POST', '/try/join', null, { code: trial.code, name: `Guest ${n}` })));
-    expect(all.map((x) => x.status).sort()).toEqual([201, 201, 201, 409]);
+    const all = await Promise.all(Array.from({ length: 9 }, (_, n) => n + 1).map((n) => call('POST', '/try/join', null, { code: trial.code, name: `Guest ${n}` })));
+    expect(all.map((x) => x.status).sort()).toEqual([...Array(8).fill(201), 409]);
     const people = await Promise.all(all.filter((x) => x.sid).map(async (x) => (await call('GET', '/auth/me', x.sid)).body.user.id));
-    expect(new Set(people).size).toBe(3);
+    expect(new Set(people).size).toBe(8);
+    expect((await call('GET', '/portal/home', all.find((x) => x.sid)!.sid)).body).toMatchObject({ class: { canCheckIn: true, checkIn: null } });
     expect((await call('POST', '/try/join', null, { code: 'aaaaaaaaaaaa', name: null })).status).toBe(404);
   });
 });

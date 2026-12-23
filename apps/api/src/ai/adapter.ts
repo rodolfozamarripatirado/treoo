@@ -871,7 +871,7 @@ export function createMockAdapter(): AiAdapter {
       const tidy = /^[A-Z]/.test(text) && /[.!?]$/.test(text);
       let score = 0.25 + (sentences >= 1 ? 0.2 : 0) + (sentences >= 2 ? 0.15 : 0) + (words >= 10 ? 0.2 : words >= 6 ? 0.1 : 0) + (usesTopic ? 0.1 : 0) + (tidy ? 0.1 : 0);
       score = Math.round(Math.min(1, Math.max(0, score)) * 100) / 100;
-      const strengths = [usesTopic ? `Stays on topic (${r.skill})` : `Attempts ${r.skill.toLowerCase()}`, ...(sentences >= 2 ? ['Writes more than one sentence'] : [])];
+      const strengths = [usesTopic ? 'You kept to the topic' : 'You tried the language from class', ...(sentences >= 2 ? ['You wrote more than one sentence'] : [])];
       const weaknesses = [
         ...(words < 8 ? ['Answer is short; add more detail'] : []),
         ...(tidy ? [] : ['Check capital letters and full stops']),

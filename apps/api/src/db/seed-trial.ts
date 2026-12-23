@@ -12,12 +12,12 @@ import { seedStaff } from './seed-staff.js';
  */
 export const TRIAL_ROLES = { teacher: 'ana', student: 'sam', admin: 'olivia' } as const;
 export type TrialRole = keyof typeof TRIAL_ROLES;
-/** Seats for real students who join a teacher's copy. Sam stays with the person who opened it. */
-export const TRIAL_GUESTS = ['lucia', 'mei', 'tomas'] as const;
+/** Real people who can join one copy as new students. The made-up ones keep their own history. */
+export const TRIAL_GUESTS = 8;
 export const trialEmail = (who: string, code: string) => `${who}@${code}.try`;
 /** Code of the copy and who the person is in it, or null for any other account. */
 export function readTrial(email: string | undefined) {
-  const m = /^([a-z.]+)@([a-z0-9]{12})\.try$/.exec(email ?? '');
+  const m = /^([a-z0-9.]+)@([a-z0-9]{12})\.try$/.exec(email ?? '');
   return m ? { who: m[1]!, code: m[2]! } : null;
 }
 

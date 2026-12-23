@@ -65,7 +65,7 @@ export function Shell() {
           {(mobile ? PHONE_NAV : NAV)[role].map(([to, label]) => to ? <NavLink key={to} to={to} end={to === '/me'}>{label}</NavLink> : <span key={label} className="nav-head">{label}</span>)}
         </div>
         <div className="rail-foot">
-          {!mobile && <TrialBox role={role} />}
+          {!mobile && <TrialBox role={role} folded />}
           <div>{me?.user.displayName}</div>
           <button onClick={signOut}>Sign out</button>
         </div>

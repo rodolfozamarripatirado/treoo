@@ -28,7 +28,9 @@ export const groupRoutes: FastifyPluginAsync = async (app) => {
       const mine = db.select({ g: enrollment.groupId }).from(enrollment).where(and(eq(enrollment.academyId, c.academyId), eq(enrollment.studentId, c.userId)));
       return base.where(and(eq(studentGroup.academyId, c.academyId), inArray(studentGroup.id, mine))).orderBy(asc(studentGroup.name));
     }
-    return base.where(eq(studentGroup.academyId, c.academyId)).orderBy(asc(studentGroup.name));
+    // A teacher's screens open on the first group, so theirs come in the order of the next class.
+    const nextClass = sql`(select min(s.scheduled_on + coalesce(s.start_time, '00:00')) from treoo.class_session s where s.group_id = ${studentGroup.id} and s.status = 'planned' and s.scheduled_on >= current_date) asc nulls last`;
+    return base.where(eq(studentGroup.academyId, c.academyId)).orderBy(...(c.role === 'teacher' ? [nextClass] : []), asc(studentGroup.name));
   });
 
   const checkTeacher = async (academyId: string, teacherId: string | null | undefined) => {

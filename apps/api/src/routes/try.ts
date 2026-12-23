@@ -1,8 +1,8 @@
-import { and, eq, inArray, notExists, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { hashToken, COOKIE_NAME, openSession } from '../auth/context.js';
-import { appUser, authSession, membership } from '../db/schema.js';
+import { appUser, authSession, enrollment, membership, studentGroup } from '../db/schema.js';
 import { createTrial, readTrial, TRIAL_GUESTS, TRIAL_ROLES, trialEmail, type TrialRole } from '../db/seed-trial.js';
 import { HttpError, conflict, forbidden, notFound } from '../lib/errors.js';
 import { isValidTimeZone } from '../lib/schedule.js';
@@ -60,18 +60,18 @@ export const tryRoutes: FastifyPluginAsync = async (app) => {
     const b = parse(z.object({ code: z.string().regex(/^[a-z0-9]{12}$/, 'This link is not complete. Ask for it again.'), name: optText(40) }), req.body);
     const mine = readTrial(req.auth?.email);
     if (mine?.code === b.code) return { ok: true };
-    const seat = await db.transaction(async (tx) => {
+    await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`try:${b.code}`}))`);
-      if (!(await tx.select({ id: appUser.id }).from(appUser).where(eq(sql`lower(${appUser.email})`, trialEmail('ana', b.code)))).length) throw notFound('School');
-      const [u] = await tx.select({ id: appUser.id, academyId: membership.academyId }).from(appUser).innerJoin(membership, eq(membership.userId, appUser.id))
-        .where(and(inArray(appUser.email, TRIAL_GUESTS.map((g) => trialEmail(g, b.code))), notExists(tx.select().from(authSession).where(eq(authSession.userId, appUser.id)))))
-        .orderBy(appUser.email).limit(1);
-      if (!u) throw conflict('This class is full. Ask the teacher to start a new one.');
-      // Taking the seat and signing in go together, so two people never get the same one.
-      if (b.name) await tx.update(appUser).set({ displayName: b.name }).where(eq(appUser.id, u.id));
-      await openSession(tx as unknown as typeof db, env, req, reply, u.id, u.academyId);
-      return u;
+      const [g] = await tx.select({ groupId: studentGroup.id, academyId: studentGroup.academyId }).from(studentGroup).innerJoin(appUser, eq(appUser.id, studentGroup.teacherId))
+        .where(and(eq(sql`lower(${appUser.email})`, trialEmail('ana', b.code)), eq(studentGroup.level, 'B1+'))).limit(1);
+      if (!g) throw notFound('School');
+      const [{ n }] = (await tx.select({ n: sql<number>`count(*)::int` }).from(appUser).where(sql`${appUser.email} like ${`guest%@${b.code}.try`}`)) as [{ n: number }];
+      if (n >= TRIAL_GUESTS) throw conflict('This class is full. Ask the teacher to start a new one.');
+      const [u] = await tx.insert(appUser).values({ email: trialEmail(`guest${n + 1}`, b.code), displayName: b.name ?? `Student ${n + 1}`, passwordHash: '!' }).returning({ id: appUser.id });
+      await tx.insert(membership).values({ academyId: g.academyId, userId: u!.id, role: 'student' });
+      await tx.insert(enrollment).values({ academyId: g.academyId, groupId: g.groupId, studentId: u!.id });
+      await openSession(tx as unknown as typeof db, env, req, reply, u!.id, g.academyId);
     });
-    return reply.status(201).send({ ok: !!seat });
+    return reply.status(201).send({ ok: true });
   });
 };
