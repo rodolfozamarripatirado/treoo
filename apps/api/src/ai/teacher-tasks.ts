@@ -72,6 +72,9 @@ const names = z.array(z.string().trim().max(120)).max(60).catch([]);
 export const CloseSchema = z.object({
   absent: names,
   late: names,
+  gotIt: names,
+  notYet: names,
+  allGotIt: z.boolean().catch(false),
   notes: z.string().trim().max(4000).catch(''),
   forStudents: z.string().trim().max(2000).catch(''),
   nextTime: z.string().trim().max(1000).catch(''),
@@ -80,6 +83,22 @@ export type CloseDraft = z.infer<typeof CloseSchema>;
 
 const NOT_NAMES = new Set(['no', 'the', 'we', 'only', 'hoy', 'today', 'everyone', 'todos', 'solo', 'falto', 'faltaron', 'and', 'but', 'pero', 'my', 'i', 'homework', 'tarea', 'for', 'para', 'absent', 'late', 'ayer', 'yesterday', 'llego', 'llegaron', 'missing']);
 const properNames = (s: string) => (s.match(/\p{Lu}[\p{L}'-]+/gu) ?? []).filter((w) => !NOT_NAMES.has(plain(w)));
+
+/** "Everyone got it except Tomás", "Mei can do it", "Lucía still needs help". */
+function gotItByWords(text: string): Pick<CloseDraft, 'gotIt' | 'notYet' | 'allGotIt'> {
+  const gotIt: string[] = [], notYet: string[] = [];
+  let allGotIt = false;
+  for (const s of text.split(/(?<=[.!?;])\s+|\n+/)) {
+    const q = plain(s).replace(/\u2019/g, "'");
+    const no = /\b(still needs?|struggled|struggles|didn'?t (get|understand)|did not (get|understand)|not yet|needs? (more )?(help|practice)|le costo|les costo|no (lo )?(entendio|entendieron|logro|lograron)|necesitan? (mas )?(ayuda|practica))\b/.test(q);
+    const yes = /\b(got it|understood|can do it|did it well|lo lograron|lo logro|lo entendieron|lo entendio|entendieron|ya pueden?)\b/.test(q);
+    const all = /\b(everyone|everybody|all of them|they all|todos|todas)\b/.test(q);
+    if (yes && all && !/\bno\b/.test(q.split(/\b(?:except|but|menos|excepto|salvo)\b/)[0]!)) { allGotIt = true; const rest = s.split(/\b(?:except|but|menos|excepto|salvo)\b/i)[1]; if (rest) notYet.push(...properNames(rest)); }
+    else if (no) notYet.push(...properNames(s));
+    else if (yes) gotIt.push(...properNames(s));
+  }
+  return { gotIt, notYet, allGotIt };
+}
 
 export function closeByWords(text: string): CloseDraft {
   const absent: string[] = [], late: string[] = [], students: string[] = [], next: string[] = [];
@@ -95,7 +114,7 @@ export function closeByWords(text: string): CloseDraft {
     if (/\b(homework|tarea)\b/.test(q)) students.push(sentence);
     if (/\b(next (time|class)|didn'?t finish|did not finish|not finished|still need|no terminamos|no acabamos|pendiente|proxima|siguiente clase|struggled|costo)\b/.test(q)) next.push(sentence);
   }
-  return { absent, late, notes: text.trim(), forStudents: students.join(' '), nextTime: next.join(' ') };
+  return { absent, late, ...gotItByWords(text), notes: text.trim(), forStudents: students.join(' '), nextTime: next.join(' ') };
 }
 
 export const closeTask = (text: string, topic: string | null): AiTask<CloseDraft> => ({
@@ -104,6 +123,7 @@ export const closeTask = (text: string, topic: string | null): AiTask<CloseDraft
     'A teacher of English tells you how a class went. Turn it into the class record. Use only what they say; never add facts.',
     topic ? `Topic of the class: ${topic}.` : '',
     'absent and late: the names of students they say were absent or late, as written. Empty when nobody is mentioned.',
+    'gotIt and notYet: the names of students they say reached the goal of the class, or did not yet. allGotIt: true only when they say everyone did, and then notYet holds the exceptions.',
     'notes: a short private note for the teacher, in their language.',
     'forStudents: what students should know, such as homework, in simple English, without naming any student or their difficulties. Empty when there is nothing.',
     'nextTime: what was left unfinished or needs more work, in the language of the teacher, without naming students. Empty when there is nothing.',
@@ -112,9 +132,10 @@ export const closeTask = (text: string, topic: string | null): AiTask<CloseDraft
     'Return JSON only.',
   ].filter(Boolean).join('\n'),
   jsonSchema: {
-    type: 'object', required: ['absent', 'late', 'notes', 'forStudents', 'nextTime'],
+    type: 'object', required: ['absent', 'late', 'gotIt', 'notYet', 'allGotIt', 'notes', 'forStudents', 'nextTime'],
     properties: {
       absent: { type: 'array', items: { type: 'string' } }, late: { type: 'array', items: { type: 'string' } },
+      gotIt: { type: 'array', items: { type: 'string' } }, notYet: { type: 'array', items: { type: 'string' } }, allGotIt: { type: 'boolean' },
       notes: { type: 'string' }, forStudents: { type: 'string' }, nextTime: { type: 'string' },
     },
   },

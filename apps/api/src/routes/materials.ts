@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { AiUnavailableError } from '../ai/adapter.js';
@@ -32,7 +32,7 @@ export const materialRoutes: FastifyPluginAsync = async (app) => {
     const c = ctx(req, 'admin', 'teacher');
     const rows = await db.select({ m: material, ownerName: appUser.displayName }).from(material)
       .innerJoin(appUser, eq(appUser.id, material.ownerId))
-      .where(and(eq(material.academyId, c.academyId), c.role === 'teacher' ? eq(material.ownerId, c.userId) : undefined))
+      .where(and(eq(material.academyId, c.academyId), isNull(material.archivedAt), c.role === 'teacher' ? eq(material.ownerId, c.userId) : undefined))
       .orderBy(desc(material.createdAt)).limit(200);
     return rows.map((r) => ({ ...view(r.m), ownerName: r.ownerName }));
   });

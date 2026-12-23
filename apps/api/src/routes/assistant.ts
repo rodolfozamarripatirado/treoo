@@ -107,7 +107,11 @@ export const assistantRoutes: FastifyPluginAsync = async (app) => {
       for (const status of ['late', 'absent'] as const) {
         for (const name of result[status]) { const m = matchStudent(name, roster); if (m) attendance[m.id] = status; else if (!unknown.includes(name)) unknown.push(name); }
       }
-      return { attendance, unknown, notes: result.notes, forStudents: result.forStudents, nextTime: result.nextTime, origin };
+      const here = roster.filter((s) => attendance[s.id] !== 'absent');
+      const named = (names: string[]) => names.flatMap((n) => { const m = matchStudent(n, here); return m ? [m.id] : []; });
+      const notYet = named(result.notYet);
+      const gotIt = (result.allGotIt ? here.map((s) => s.id) : named(result.gotIt)).filter((x) => !notYet.includes(x));
+      return { attendance, unknown, gotIt, notYet, notes: result.notes, forStudents: result.forStudents, nextTime: result.nextTime, origin };
     } catch (e) {
       if (e instanceof AiUnavailableError) throw new HttpError(503, 'ai_unavailable', `${e.message} You can still fill it in yourself.`);
       throw e;
