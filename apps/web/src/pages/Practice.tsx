@@ -16,7 +16,7 @@ interface ItemView {
   strengths?: string[]; weaknesses?: string[]; correctAnswer?: number | string[][] | null;
   modelAnswer?: string | null; explanation?: string | null;
 }
-interface SessionDetail extends SessionRow { items: ItemView[] }
+interface SessionDetail extends SessionRow { items: ItemView[]; writing: boolean }
 interface RankRowData { skill: string; attempts: number; accuracyPct: number }
 interface Profile {
   totals: { sessions: number; completed: number; answered: number; accuracyPct: number | null };
@@ -152,6 +152,22 @@ function PracticeSession({ id }: { id: string }) {
   /** The example to compare with when the AI cannot check a written answer. */
   const [compare, setCompare] = useState<Compare | null>(null);
   useEffect(() => { setAnswer(null); setErr(null); setCompare(null); }, [currentId]);
+  // The rest of a set is written while the student works, so look for new exercises until it is complete.
+  const missing = !!data && data.status === 'active' && data.items.length < data.total;
+  const writing = !!data?.writing;
+  const [asked, setAsked] = useState(false);
+  const more = async () => { try { await api(`/portal/practice/${id}/more`, { method: 'POST' }); } catch { /* the button stays */ } reload(); };
+  useEffect(() => {
+    if (!missing) return;
+    if (!writing && !asked) { setAsked(true); void more(); return; }
+    if (!writing) return;
+    const t = setTimeout(reload, 2500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+  // Stay on the exercise on screen when new ones arrive before it.
+  const openId = data?.items.find((i) => !i.answered)?.id;
+  useEffect(() => { if (!currentId && openId) setCurrentId(openId); }, [currentId, openId]);
 
   if (error) return <ErrorNote msg={error} />;
   if (!data) return <Loading />;
@@ -224,7 +240,7 @@ function PracticeSession({ id }: { id: string }) {
               {current.strengths && current.strengths.length > 0 && <p className="small" style={{ margin: 0 }}>Good: {current.strengths.join('; ')}</p>}
               {current.weaknesses && current.weaknesses.length > 0 && <p className="small" style={{ margin: 0 }}>Work on: {current.weaknesses.join('; ')}</p>}
               <div className="row">
-                <button className="btn primary wide" onClick={() => setCurrentId(nextOpen?.id ?? null)}>{nextOpen ? 'Next' : 'See my results'}</button>
+                <button className="btn primary wide" onClick={() => setCurrentId(nextOpen?.id ?? null)}>{nextOpen || missing ? 'Next' : 'See my results'}</button>
                 {neighbour(-1) && <button className="btn quiet" onClick={() => setCurrentId(neighbour(-1)!.id)}>Previous answer</button>}
                 {neighbour(1) && <button className="btn quiet" onClick={() => setCurrentId(neighbour(1)!.id)}>Next answer</button>}
               </div>
@@ -264,6 +280,11 @@ function PracticeSession({ id }: { id: string }) {
             </>
           )}
         </section>
+      ) : missing ? (
+        <div className="empty" role="status">
+          <p>{writing ? 'Well done, you’re fast! Your next exercises are almost ready.' : 'We couldn’t write the next exercises yet.'}</p>
+          {!writing && <button className="btn primary" onClick={() => void more()}>Try again</button>}
+        </div>
       ) : (
         <>
           {data.summary ? (

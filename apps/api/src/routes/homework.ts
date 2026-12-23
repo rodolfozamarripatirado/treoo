@@ -1,7 +1,8 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { homeworkTask } from '../ai/homework.js';
+import { keepCorrect } from '../ai/answer-check.js';
+import { homeworkTask, type HomeworkItem } from '../ai/homework.js';
 import { ctx, type Ctx } from '../auth/context.js';
 import { AiUnavailableError } from '../ai/adapter.js';
 import { assignment, classSession, curriculumTopic, exercise, lesson } from '../db/schema.js';
@@ -37,8 +38,25 @@ export const homeworkRoutes: FastifyPluginAsync = async (app) => {
     try {
       const people = await hiderFor(db, c);
       const goal = r.goal ?? r.objective;
-      const { result, origin } = await ai.runTask(homeworkTask({ topic: people.hide(r.topic || 'everyday English'), level: r.group.level, goal: goal && people.hide(goal) }));
-      return { topic: r.topic, items: people.show(result.items), origin };
+      const task = homeworkTask({ topic: people.hide(r.topic || 'everyday English'), level: r.group.level, goal: goal && people.hide(goal) });
+      const plan = { single_choice: 2, gap_fill: 2, short_answer: 1 } as const;
+      let items: HomeworkItem[] = [], checked = true, origin = '';
+      // Questions with a wrong answer are thrown away, so a second round fills the holes.
+      for (let round = 0; round < 2 && items.length < 5; round++) {
+        try {
+          const made = await ai.runTask(task);
+          origin ||= made.origin;
+          let good = made.result.items;
+          try { good = await keepCorrect(ai, good, (x) => (x.type === 'short_answer' ? null : x), (x, prompt) => ({ ...x, prompt })); }
+          catch (e) { if (!(e instanceof AiUnavailableError) || items.length) throw e; checked = false; }
+          for (const x of good) if (items.filter((y) => y.type === x.type).length < plan[x.type] && !items.some((y) => y.prompt === x.prompt)) items.push(x);
+          if (!checked) break;
+        } catch (e) { if (!items.length) throw e; }
+      }
+      if (!items.length) throw new AiUnavailableError('The AI could not write good questions this time.');
+      const order = Object.keys(plan);
+      items = items.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
+      return { topic: r.topic, items: people.show(items), origin, checked };
     } catch (e) {
       if (e instanceof AiUnavailableError) throw new HttpError(503, 'ai_unavailable', `${e.message} Your class is saved. You can send practice later.`);
       throw e;

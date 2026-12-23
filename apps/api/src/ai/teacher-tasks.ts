@@ -91,16 +91,27 @@ export type CloseDraft = z.infer<typeof CloseSchema>;
 const NOT_NAMES = new Set(['no', 'the', 'we', 'only', 'hoy', 'today', 'everyone', 'todos', 'solo', 'falto', 'faltaron', 'and', 'but', 'pero', 'my', 'i', 'homework', 'tarea', 'for', 'para', 'absent', 'late', 'ayer', 'yesterday', 'llego', 'llegaron', 'missing']);
 const properNames = (s: string) => (s.match(/\p{Lu}[\p{L}'-]+/gu) ?? []).filter((w) => !NOT_NAMES.has(plain(w)));
 
+const NOT_YET = /\b(still needs?|struggled|struggles|didn'?t (get|understand)|did not (get|understand)|not yet|needs? (more )?(help|practice)|le costo|les costo|no (lo )?(entendio|entendieron|logro|lograron)|necesitan? (mas )?(ayuda|practica))\b/;
+
+/** "A todos los demás les salió bien", "everyone else did fine": everybody the teacher did not single out. */
+export function othersGotIt(text: string): boolean {
+  return plain(text).replace(/\u2019/g, "'").split(/[.!?;,\n]|\b(?:pero|but|y|and|aunque|although)\b/).some((c) =>
+    /\b(los demas|las demas|el resto|everyone else|everybody else|the rest|the others|all the others)\b/.test(c)
+    && /\b(bien|lo lograron|lo logro|lo entendieron|lo entendio|entendieron|entendio|pudieron|got it|understood|did (it )?(well|fine|great)|were fine|(was|were) (good|great)|can do it|managed)\b/.test(c)
+    && !/\b(no|not|tampoco|never|nunca|casi|didn't|weren't|wasn't|couldn't|can't)\b/.test(c));
+}
+
 /** "Everyone got it except Tomás", "Mei can do it", "Lucía still needs help". */
 function gotItByWords(text: string): Pick<CloseDraft, 'gotIt' | 'notYet' | 'allGotIt'> {
   const gotIt: string[] = [], notYet: string[] = [];
   let allGotIt = false;
   for (const s of text.split(/(?<=[.!?;])\s+|\n+/)) {
     const q = plain(s).replace(/\u2019/g, "'");
-    const no = /\b(still needs?|struggled|struggles|didn'?t (get|understand)|did not (get|understand)|not yet|needs? (more )?(help|practice)|le costo|les costo|no (lo )?(entendio|entendieron|logro|lograron)|necesitan? (mas )?(ayuda|practica))\b/.test(q);
+    const no = NOT_YET.test(q);
     const yes = /\b(got it|understood|can do it|did it well|lo lograron|lo logro|lo entendieron|lo entendio|entendieron|ya pueden?)\b/.test(q);
     const all = /\b(everyone|everybody|all of them|they all|todos|todas)\b/.test(q);
-    if (yes && all && !/\bno\b/.test(q.split(/\b(?:except|but|menos|excepto|salvo)\b/)[0]!)) { allGotIt = true; const rest = s.split(/\b(?:except|but|menos|excepto|salvo)\b/i)[1]; if (rest) notYet.push(...properNames(rest)); }
+    if (othersGotIt(s)) { allGotIt = true; notYet.push(...s.split(/,|\s(?:and|but|y|pero|aunque|although)\s/i).filter((c) => NOT_YET.test(plain(c).replace(/\u2019/g, "'"))).flatMap(properNames)); }
+    else if (yes && all && !/\bno\b/.test(q.split(/\b(?:except|but|menos|excepto|salvo)\b/)[0]!)) { allGotIt = true; const rest = s.split(/\b(?:except|but|menos|excepto|salvo)\b/i)[1]; if (rest) notYet.push(...properNames(rest)); }
     else if (no) notYet.push(...properNames(s));
     else if (yes) gotIt.push(...properNames(s));
   }
@@ -130,7 +141,8 @@ export const closeTask = (text: string, topic: string | null, sent = text): AiTa
     'A teacher of English tells you how a class went. Turn it into the class record. Use only what they say; never add facts.',
     topic ? `Topic of the class: ${topic}.` : '',
     'absent and late: the names of students they say were absent or late, as written. Empty when nobody is mentioned.',
-    'gotIt and notYet: the names of students they say reached the goal of the class, or did not yet. allGotIt: true only when they say everyone did, and then notYet holds the exceptions.',
+    'gotIt and notYet: the names of students they say reached the goal of the class, or did not yet. allGotIt: true when they say everyone did, and also when they say everyone else, the others or the rest did ("a todos los demás les salió bien"). Then notYet holds the students who did not.',
+    'Someone who struggled goes in notYet even if they were late. Someone absent goes in neither.',
     'notes: a short private note for the teacher, in their language.',
     'forStudents: what students should know, such as homework, in simple English, without naming any student or their difficulties. Empty when there is nothing.',
     'nextTime: what was left unfinished or needs more work, in the language of the teacher, without naming students. Empty when there is nothing.',

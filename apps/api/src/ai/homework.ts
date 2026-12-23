@@ -26,6 +26,7 @@ export const homeworkTask = (r: { topic: string; level: string | null; goal: str
     'single_choice: three options; answer is the position of the right one, starting at 0.',
     'gap_fill: one natural sentence with one gap written as {{answer}} or {{answer|other correct answer}}, and the base word in brackets at the end when it helps.',
     'short_answer: ask for two or three sentences about the student’s own life that need the language of the class.',
+    'Every answer you mark as right must be fully correct standard British English, and every other option clearly wrong. Check comparatives, tenses and prepositions before you answer.',
     'Use British English. Leave options and answer as null where they do not apply. Return JSON only.',
   ].join('\n'),
   jsonSchema: {

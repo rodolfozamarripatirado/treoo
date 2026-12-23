@@ -4,7 +4,8 @@ import path from 'node:path';
 import { asc, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createManualAdapter, createMockAdapter } from '../src/ai/adapter.js';
+import { createManualAdapter, createMockAdapter, type AiAdapter } from '../src/ai/adapter.js';
+import { AiUnavailableError } from '../src/ai/errors.js';
 import { createFailoverAdapter } from '../src/ai/failover.js';
 import { buildApp } from '../src/app.js';
 import { createDb } from '../src/db/client.js';
@@ -235,5 +236,47 @@ describe('student AI practice', () => {
     const asked = await broken.inject({ method: 'POST', url: '/api/assistant/ask', payload: { text: 'How is Tomás doing?' }, headers: ana.headers });
     expect(asked.json()).toMatchObject({ action: 'Open' });
     await broken.close();
+  });
+
+  it('starts with five checked exercises and writes the rest meanwhile, also after a failure', async () => {
+    const mock = createMockAdapter();
+    let down = false, open!: () => void;
+    const gate = new Promise<void>((r) => { open = r; });
+    const slow: AiAdapter = {
+      ...mock, mode: 'api',
+      generatePractice: async (r) => {
+        if (r.count > 7) await gate;
+        if (down && r.type === 'gap_fill') throw new AiUnavailableError('down');
+        return { ...(await mock.generatePractice(r)), origin: 'api' };
+      },
+      // The second look rejects one exercise, so another has to be written.
+      runTask: async (t) => { const r = await mock.runTask(t); const c = r.result as { checks?: { right: number[] }[] }; if (c.checks && c.checks.length > 5) c.checks[0]!.right = []; return { ...r, origin: 'api' }; },
+    };
+    const live = await buildApp({ env, db, ai: slow });
+    const mei = await login('mei@northbridge.demo');
+    const get = async (id: string) => (await live.inject({ url: `/api/portal/practice/${id}`, headers: mei.headers })).json();
+    const settled = async (id: string) => { for (let i = 0; i < 100; i++) { const d = await get(id); if (!d.writing) return d; await new Promise((r) => setTimeout(r, 50)); } throw new Error('still writing'); };
+    const made = await live.inject({ method: 'POST', url: '/api/portal/practice', payload: { topic: 'food and cooking' }, headers: mei.headers });
+    expect(made.statusCode, made.body).toBe(201);
+    const { id } = made.json();
+    const early = await get(id);
+    expect(early).toMatchObject({ writing: true, total: 100, status: 'active' });
+    expect(early.items.map((i: { position: number }) => i.position)).toEqual([0, 1, 2, 3, 4]);
+    const first = await live.inject({ method: 'POST', url: `/api/portal/practice/${id}/items/${early.items[0].id}/answer`, payload: { answer: 0 }, headers: mei.headers });
+    expect(first.json().completed).toBe(false);
+
+    down = true; open();
+    const partly = await settled(id);
+    expect(partly.items.length).toBeGreaterThan(5);
+    expect(partly.items.length).toBeLessThan(100);
+    down = false;
+    const again = await Promise.all([1, 2].map(() => live.inject({ method: 'POST', url: `/api/portal/practice/${id}/more`, headers: mei.headers })));
+    expect(again.map((r) => r.statusCode)).toEqual([202, 202]);
+    const full = await settled(id);
+    expect(full.items.map((i: { position: number }) => i.position)).toEqual(Array.from({ length: 100 }, (_, i) => i));
+    expect(full.items.slice(20, 40).every((i: { stage: string }) => i.stage === 'b1_gaps')).toBe(true);
+    const sam = await login('sam@northbridge.demo');
+    expect((await live.inject({ method: 'POST', url: `/api/portal/practice/${id}/more`, headers: sam.headers })).statusCode).toBe(404);
+    await live.close();
   });
 });

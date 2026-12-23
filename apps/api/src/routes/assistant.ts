@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { AiUnavailableError } from '../ai/adapter.js';
-import { closeTask, intentByWords, intentTask, isSpanish, matchStudent, plain, type Intent } from '../ai/teacher-tasks.js';
+import { closeTask, intentByWords, intentTask, isSpanish, matchStudent, othersGotIt, plain, type Intent } from '../ai/teacher-tasks.js';
 import { ctx, type Ctx } from '../auth/context.js';
 import { appUser, assignment, attempt, classSession, enrollment, exercise, studentGroup } from '../db/schema.js';
 import { getManagedGroup } from '../lib/access.js';
@@ -114,7 +114,7 @@ export const assistantRoutes: FastifyPluginAsync = async (app) => {
       const here = roster.filter((s) => attendance[s.id] !== 'absent');
       const named = (names: string[]) => names.flatMap((n) => { const m = matchStudent(n, here); return m ? [m.id] : []; });
       const notYet = named(result.notYet);
-      const gotIt = (result.allGotIt ? here.map((s) => s.id) : named(result.gotIt)).filter((x) => !notYet.includes(x));
+      const gotIt = (result.allGotIt || othersGotIt(text) ? here.map((s) => s.id) : named(result.gotIt)).filter((x) => !notYet.includes(x));
       return { attendance, unknown, gotIt, notYet, notes: result.notes, forStudents: result.forStudents, nextTime: result.nextTime, origin };
     } catch (e) {
       if (e instanceof AiUnavailableError) throw new HttpError(503, 'ai_unavailable', `${e.message} You can still fill it in yourself.`);
@@ -161,7 +161,7 @@ export const assistantRoutes: FastifyPluginAsync = async (app) => {
         modelAnswer: typeof row.ex.correctAnswer === 'string' ? row.ex.correctAnswer : null, answer: people.hide(row.at.answer),
       }));
       const end = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
-      const comment = [r.strengths[0] && `Went well: ${end(r.strengths[0])}`, r.weaknesses[0] && `Next: ${end(r.weaknesses[0])}`].filter(Boolean).join(' ') || r.feedback;
+      const comment = [r.strengths[0] && `Went well: ${end(r.strengths[0])}`, r.weaknesses[0] && `Next: ${r.weaknesses.slice(0, Math.max(1, r.corrections.length)).map(end).join(' ')}`].filter(Boolean).join(' ') || r.feedback;
       return { score: Math.round(r.score * row.ex.points * 2) / 2, comment, origin: r.origin };
     } catch (e) {
       if (e instanceof AiUnavailableError) throw new HttpError(503, 'ai_unavailable', `${e.message} You can still mark it yourself.`);

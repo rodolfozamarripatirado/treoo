@@ -84,10 +84,12 @@ export type PracticeItemDraft = z.infer<typeof PracticeItemSchema>;
 export const PracticeBatchSchema = z.object({ items: z.array(PracticeItemSchema).max(25) });
 
 export const PracticeEvaluationSchema = z.object({
+  /** Exact words from the answer that are wrong, and how to say them. */
+  corrections: z.array(z.object({ wrong: z.string(), right: z.string() })).max(3).default([]),
   score: z.number().min(0).max(1),
   feedback: z.string().max(1200).default(''),
   strengths: z.array(z.string().max(140)).max(5).default([]),
-  weaknesses: z.array(z.string().max(140)).max(5).default([]),
+  weaknesses: z.array(z.string().max(300)).max(5).default([]),
 });
 export type PracticeEvaluation = z.infer<typeof PracticeEvaluationSchema>;
 
@@ -276,8 +278,10 @@ const practiceBatchJsonSchema = {
 };
 
 const practiceEvaluationJsonSchema = {
-  type: 'object', required: ['score', 'feedback', 'strengths', 'weaknesses'],
+  // Corrections come first: a model that has listed the mistakes gives a fairer score.
+  type: 'object', required: ['corrections', 'score', 'feedback', 'strengths', 'weaknesses'],
   properties: {
+    corrections: { type: 'array', items: { type: 'object', required: ['wrong', 'right'], properties: { wrong: { type: 'string' }, right: { type: 'string' } } } },
     score: { type: 'number' },
     feedback: { type: 'string' },
     strengths: { type: 'array', items: { type: 'string' } },
@@ -308,6 +312,7 @@ function practicePrompt(r: PracticeGenerationRequest): string {
     format,
     'Set cefr to the target level for every item. Set skill to a short focus label (2 to 5 words), for example "Second conditional", "Linking words" or "Travel collocations". The app groups results by skill to rank strengths and weaknesses, so keep labels consistent across items.',
     'Write a short explanation: why the answer is right, or what a good answer needs.',
+    'Every answer you mark as right must be fully correct standard British English, and every other option clearly wrong. Check comparatives, tenses and prepositions before you answer.',
     'Make every item different: do not repeat prompts, options or gaps.',
     'Return JSON only: {"items":[...]}.',
   ].join('\n');
@@ -321,9 +326,12 @@ function practiceEvaluationPrompt(r: PracticeEvaluationRequest): string {
     r.modelAnswer ? `Reference answer (other correct answers are accepted): ${r.modelAnswer}` : '',
     `Student answer: ${r.answer.slice(0, 2000)}`,
     'Words such as Person_1 or Contact_1 stand for a real name or contact and are correct as written.',
+    'First read the answer word by word and look for mistakes: verb forms and tenses, prepositions, articles, comparatives, plurals, word order, spelling. A mistake that is easy to understand is still a mistake.',
+    'For a visit that is over, "been to" is right and "been in" is wrong; "gone to" means the person is still there.',
+    'corrections: up to 3, the most important first. wrong: the shortest exact words copied from the answer. right: those words corrected. Use [] only when there is no mistake; never correct something that is already right.',
     'Judge grammar, vocabulary range, task completion and level appropriateness. Be fair for the level: at B1 minor slips are normal when meaning is clear; at C2 the answer must be precise and natural.',
     'score is a number from 0 to 1 in steps of 0.25. Give 0 when the answer is blank, off-topic or not in English.',
-    'feedback: one or two short sentences: what was good and one concrete way to improve.',
+    'feedback: one or two short sentences: what was good and one concrete way to improve. When there are corrections, mention the first one, and do not give a score of 1.',
     'strengths and weaknesses: up to 3 short labels, e.g. "Accurate past simple" or "Missing article". Use [] when there is none.',
     'Return JSON only.',
   ].filter(Boolean).join('\n');
@@ -371,15 +379,22 @@ function sanitisePracticeBatch(raw: unknown): unknown {
   };
 }
 
-function sanitiseEvaluation(raw: unknown): unknown {
+function sanitiseEvaluation(raw: unknown, answer: string): unknown {
   const d = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const n = typeof d.score === 'number' ? d.score : Number(d.score);
   const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim().slice(0, 140)).slice(0, 5) : []);
+  const bare = (x: string) => x.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim();
+  // Only corrections of words the student really wrote.
+  const corrections = (Array.isArray(d.corrections) ? d.corrections : []).flatMap((c: { wrong?: unknown; right?: unknown } | null) => {
+    const wrong = typeof c?.wrong === 'string' ? c.wrong.trim().slice(0, 120) : '', right = typeof c?.right === 'string' ? c.right.trim().slice(0, 120) : '';
+    return wrong && right && wrong !== right && bare(answer).includes(bare(wrong)) ? [{ wrong, right }] : [];
+  }).slice(0, 3);
   return {
-    score: Number.isFinite(n) ? Math.min(1, Math.max(0, Math.round(n * 100) / 100)) : n,
+    corrections,
+    score: Number.isFinite(n) ? Math.min(corrections.length ? 0.9 : 1, Math.max(0, Math.round(n * 100) / 100)) : n,
     feedback: typeof d.feedback === 'string' ? d.feedback.trim().slice(0, 1200) : '',
     strengths: list(d.strengths),
-    weaknesses: list(d.weaknesses),
+    weaknesses: [...corrections.map((c) => `Write “${c.right}”, not “${c.wrong}”`), ...list(d.weaknesses)].slice(0, 5),
   };
 }
 
@@ -499,7 +514,7 @@ export function createOllamaAdapter(env: Env, fetchImpl: typeof fetch = fetch): 
       });
       let parsed: unknown;
       try { parsed = JSON.parse(content); } catch { throw new AiUnavailableError('The AI returned an invalid evaluation. Try again.'); }
-      const result = PracticeEvaluationSchema.safeParse(sanitiseEvaluation(parsed));
+      const result = PracticeEvaluationSchema.safeParse(sanitiseEvaluation(parsed, r.answer));
       if (!result.success) throw new AiUnavailableError('The AI evaluation did not match the expected structure. Try again.');
       return { ...result.data, origin: 'ollama' };
     },
@@ -630,7 +645,7 @@ export function createChatAdapter(o: { mode: 'openrouter' | 'api'; textModel: st
       const content = await o.chat(o.textModel, [{ role: 'user', content: practiceEvaluationPrompt(r) }], { name: 'practice_evaluation', schema: practiceEvaluationJsonSchema }, true);
       let parsed: unknown;
       try { parsed = parseJsonLoose(content); } catch { throw new AiUnavailableError('The AI returned an invalid evaluation. Try again.'); }
-      const result = PracticeEvaluationSchema.safeParse(sanitiseEvaluation(parsed));
+      const result = PracticeEvaluationSchema.safeParse(sanitiseEvaluation(parsed, r.answer));
       if (!result.success) throw new AiUnavailableError('The AI evaluation did not match the expected structure. Try again.');
       return { ...result.data, origin: o.mode };
     },
@@ -895,7 +910,7 @@ export function createMockAdapter(): AiAdapter {
       const feedback = 'Simulated feedback: ' + (score >= 0.75 ? 'Good answer. Add one precise linking phrase to sound more natural.'
         : score >= 0.5 ? 'Clear enough. Check your verb forms and add one more complete sentence.'
         : 'Too short or incomplete. Write full sentences about the topic.');
-      return { origin: 'mock', score, feedback, strengths: strengths.slice(0, 3), weaknesses: weaknesses.slice(0, 3) };
+      return { origin: 'mock', corrections: [], score, feedback, strengths: strengths.slice(0, 3), weaknesses: weaknesses.slice(0, 3) };
     },
     async summarisePractice(r) {
       const sorted = [...r.results].sort((a, b) => b.accuracy - a.accuracy);

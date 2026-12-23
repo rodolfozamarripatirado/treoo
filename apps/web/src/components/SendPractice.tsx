@@ -12,6 +12,7 @@ export function SendPractice({ sessionId }: { sessionId: string }) {
   const { data } = useLoad(() => api<{ sent: number }>(`/homework/${sessionId}`), [sessionId]);
   const [items, setItems] = useState<Item[] | null>(null);
   const [origin, setOrigin] = useState<string | null>(null);
+  const [checked, setChecked] = useState(true);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -19,7 +20,7 @@ export function SendPractice({ sessionId }: { sessionId: string }) {
     setBusy(true); setErr(null);
     try { await fn(); } catch (e) { if (e instanceof ApiError && e.status === 409) setSent(true); else setErr((e as Error).message); } finally { setBusy(false); }
   };
-  const suggest = () => run(async () => { const d = await api<{ items: Item[]; origin: string }>(`/homework/${sessionId}/suggest`, { method: 'POST' }); setItems(d.items); setOrigin(d.origin); });
+  const suggest = () => run(async () => { const d = await api<{ items: Item[]; origin: string; checked: boolean }>(`/homework/${sessionId}/suggest`, { method: 'POST' }); setItems(d.items); setOrigin(d.origin); setChecked(d.checked); });
   const send = () => run(async () => {
     await api(`/homework/${sessionId}`, { body: { dueOn: inAWeek(), items: items!.map((x) => ({ type: x.type, prompt: x.prompt, topic: null, points: x.type === 'short_answer' ? 2 : 1, ...(x.type === 'single_choice' ? { options: x.options, correctAnswer: x.answer } : {}) })) } });
     setSent(true); setItems(null);
@@ -30,7 +31,8 @@ export function SendPractice({ sessionId }: { sessionId: string }) {
   if (!items) return <><button className="btn wide" disabled={busy} onClick={suggest}>{busy ? 'Writing five questions…' : 'Send a short practice'}</button><ErrorNote msg={err} /></>;
   return (
     <section className="send-practice" aria-label="Practice to send">
-      <div className="row"><h2>Send these?</h2><AiPill origin={origin} /></div>
+      <div className="row"><h2>Check before you send</h2><AiPill origin={origin} /></div>
+      <p>{checked ? 'The AI can be wrong. Read each marked answer and remove any that is not right.' : 'These answers were not double-checked. Read each one carefully and remove any that is not right.'}</p>
       <ol>
         {items.map((x, i) => (
           <li key={x.prompt + i}>
@@ -44,7 +46,7 @@ export function SendPractice({ sessionId }: { sessionId: string }) {
         ))}
       </ol>
       <ErrorNote msg={err} />
-      <button className="btn primary wide" disabled={busy || !items.length} onClick={send}>{busy ? 'Sending…' : `Send ${items.length} to the class`}</button>
+      <button className="btn primary wide" disabled={busy || !items.length} onClick={send}>{busy ? 'Sending…' : `I’ve checked, send ${items.length}`}</button>
       <button className="btn quiet wide" disabled={busy} onClick={() => setItems(null)}>Not now</button>
     </section>
   );

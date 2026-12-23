@@ -1,17 +1,20 @@
 import { and, asc, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { keepCorrect } from '../ai/answer-check.js';
 import { AiUnavailableError, PracticeSummarySchema, type PracticeItemDraft, type PracticeSummary } from '../ai/adapter.js';
 import { ctx, type Ctx } from '../auth/context.js';
 import type { Db } from '../db/client.js';
 import { practiceAnswer, practiceItem, practiceSession } from '../db/schema.js';
 import { HttpError, badRequest, notFound } from '../lib/errors.js';
-import { hiderFor } from '../lib/privacy.js';
+import { hiderFor, type Hider } from '../lib/privacy.js';
 import { parse } from '../lib/validate.js';
 import { gapAnswers, maskPrompt } from './exercises.js';
 
 /** 100 exercises in five stages: B1 choices → B1 gaps → B2 gaps → C1 sentences → C2 full sentences. */
 export const PRACTICE_TOTAL = 100;
+/** Enough to start on while the rest is written. */
+const FIRST_BATCH = 5;
 export const PRACTICE_STAGES = [
   { key: 'b1_choice', cefr: 'B1', type: 'single_choice', count: 20, difficulty: 'easy' },
   { key: 'b1_gaps', cefr: 'B1', type: 'gap_fill', count: 20, difficulty: 'medium' },
@@ -114,52 +117,92 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
     throw e;
   };
 
-  /** Generate and store a full 100-exercise set. */
+  /** Sets still being written by this server. */
+  const writing = new Set<string>();
+  const keyOf = (i: { type: string; prompt: string; options: string[] | null }) =>
+    // Many good questions share the same wording ("Which sentence is correct?"), so their options count too.
+    [i.type === 'gap_fill' ? maskPrompt(i.prompt) : i.prompt, ...(i.options ?? [])].join('|').toLowerCase();
+
+  /** Writes `want` exercises of one stage, handing over each batch once its answers have been checked. Returns how many it wrote. */
+  const writeStage = async (o: { stage: Stage; topic: string; people: Hider; seen: Set<string>; want: number; have: number; onBatch: (rows: GeneratedRow[], origin: string) => Promise<void> }) => {
+    const { stage, people, seen } = o;
+    let got = 0;
+    for (let attempts = 0; got < o.want && attempts < 4; attempts++) {
+      const res = await ai.generatePractice({
+        topic: people.hide(o.topic), stage: stage.key, cefr: stage.cefr, type: stage.type,
+        // Two spare ones, because some will be repeated or have a wrong answer.
+        count: o.want - got + 2, difficulty: stage.difficulty, offset: o.have + got,
+      });
+      const batch = res.items.flatMap((raw) => toGenerated(raw, stage, 0, o.topic) ?? []).filter((i) => !seen.has(keyOf(i)));
+      const good = await keepCorrect(ai, batch, (i) => (
+        i.type === 'single_choice' ? { type: i.type, prompt: i.prompt, options: i.options!, answer: i.correctAnswer as number }
+          : i.type === 'gap_fill' ? { type: i.type, prompt: i.prompt }
+          : i.modelAnswer ? { type: i.type, prompt: i.prompt, modelAnswer: i.modelAnswer } : null
+      ), (i, prompt) => ({ ...i, prompt, correctAnswer: gapAnswers(prompt) }));
+      const rows: GeneratedRow[] = [];
+      for (const i of people.show(good)) {
+        if (got + rows.length >= o.want || seen.has(keyOf(i))) continue;
+        seen.add(keyOf(i));
+        rows.push(i);
+      }
+      got += rows.length;
+      if (rows.length) await o.onBatch(rows, res.origin);
+    }
+    return got;
+  };
+
+  /** Writes what a set still needs, all stages at the same time. Each batch is saved as soon as it is ready. */
+  const writeRest = async (c: Ctx, id: string, topic: string) => {
+    if (writing.has(id)) return;
+    writing.add(id);
+    try {
+      const people = await hiderFor(db, c);
+      const have = await db.select().from(practiceItem).where(eq(practiceItem.sessionId, id));
+      const seen = new Set(have.map(keyOf));
+      const done = await Promise.allSettled(PRACTICE_STAGES.map(async (stage, n) => {
+        const first = PRACTICE_STAGES.slice(0, n).reduce((sum, s) => sum + s.count, 0);
+        const used = new Set(have.map((i) => i.position));
+        const free = Array.from({ length: stage.count }, (_, k) => first + k).filter((p) => !used.has(p));
+        await writeStage({
+          stage, topic, people, seen, want: free.length, have: stage.count - free.length,
+          onBatch: async (rows) => { await db.insert(practiceItem).values(rows.map((r) => ({ ...r, position: free.shift()!, academyId: c.academyId, sessionId: id }))).onConflictDoNothing(); },
+        });
+      }));
+      for (const d of done) if (d.status === 'rejected' && !(d.reason instanceof AiUnavailableError)) app.log.error(d.reason);
+    } catch (e) { app.log.error(e); } finally { writing.delete(id); }
+  };
+
+  /** Starts a 100-exercise set: the first few are ready in seconds and the rest are written while the student works. */
   app.post('/practice', { config: { rateLimit: { max: 6, timeWindow: '5 minutes', keyGenerator: perStudent } } }, async (req, reply) => {
     const c = ctx(req, 'student');
     const { topic } = parse(z.object({ topic: z.string().trim().min(3, 'Describe what you want to practise.').max(600, 'Keep the topic under 600 characters.') }), req.body);
-    let rows: GeneratedRow[] = [];
-    const seen = new Set<string>();
-    let origin: string | null = null;
+    const rows: GeneratedRow[] = [];
+    let origin = '';
     try {
       const people = await hiderFor(db, c);
-      const asked = people.hide(topic);
-      // The five stages are written at the same time: one after another, a real AI needs minutes.
-      const stages = await Promise.all(PRACTICE_STAGES.map(async (stage) => {
-        const mine: GeneratedRow[] = [];
-        let attempts = 0;
-        while (mine.length < stage.count && attempts < 3) {
-          attempts++;
-          const res = await ai.generatePractice({
-            topic: asked, stage: stage.key, cefr: stage.cefr, type: stage.type,
-            count: stage.count - mine.length, difficulty: stage.difficulty, offset: mine.length,
-          });
-          origin ??= res.origin;
-          for (const raw of people.show(res.items)) {
-            if (mine.length >= stage.count) break;
-            const item = toGenerated(raw, stage, 0, topic);
-            if (!item) continue;
-            // Many good questions share the same wording ("Which sentence is correct?"), so their options count too.
-            const key = [item.type === 'gap_fill' ? maskPrompt(item.prompt) : item.prompt, ...(item.options ?? [])].join('|').toLowerCase();
-            if (seen.has(key)) continue;
-            seen.add(key);
-            mine.push(item);
-          }
-        }
-        if (mine.length < stage.count) throw new HttpError(503, 'ai_incomplete', 'The AI did not return enough valid exercises. Please try again.');
-        return mine;
-      }));
-      rows = stages.flat().map((r, position) => ({ ...r, position }));
+      await writeStage({ stage: PRACTICE_STAGES[0], topic, people, seen: new Set(), want: FIRST_BATCH, have: 0, onBatch: async (r, o) => { rows.push(...r); origin = o; } });
     } catch (e) {
-      if (e instanceof HttpError) throw e;
-      requireAi(e);
+      if (!rows.length) requireAi(e);
     }
+    if (!rows.length) throw new HttpError(503, 'ai_incomplete', 'The AI did not return enough valid exercises. Please try again.');
     const created = await db.transaction(async (tx) => {
-      const [s] = await tx.insert(practiceSession).values({ academyId: c.academyId, studentId: c.userId, topic, origin: origin ?? 'mock' }).returning();
-      await tx.insert(practiceItem).values(rows.map((r) => ({ ...r, academyId: c.academyId, sessionId: s!.id })));
+      const [s] = await tx.insert(practiceSession).values({ academyId: c.academyId, studentId: c.userId, topic, origin }).returning();
+      await tx.insert(practiceItem).values(rows.map((r, position) => ({ ...r, position, academyId: c.academyId, sessionId: s!.id })));
       return s!;
     });
+    const rest = writeRest(c, created.id, topic);
+    // The simulated AI answers at once, so its sets are complete from the start.
+    if (origin === 'mock') await rest;
     return reply.status(201).send(sessionView(created, 0));
+  });
+
+  /** Carries on writing a set that was left unfinished, for example because the AI stopped answering. */
+  app.post('/practice/:id/more', { config: { rateLimit: { max: 12, timeWindow: '5 minutes', keyGenerator: perStudent } } }, async (req, reply) => {
+    const c = ctx(req, 'student');
+    const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
+    const { s, items } = await loadSession(db, c, id);
+    if (s.status === 'active' && items.length < PRACTICE_TOTAL) void writeRest(c, id, s.topic);
+    return reply.status(202).send({ ready: items.length });
   });
 
   /** Answered count per session for this student. */
@@ -223,7 +266,7 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
     const { s, items } = await loadSession(db, c, id);
     const answered = items.filter((r) => r.a).length;
     return {
-      ...sessionView(s, answered),
+      ...sessionView(s, answered), writing: writing.has(id),
       items: items.map(({ i, a }) => ({
         id: i.id, position: i.position, stage: i.stage, cefr: i.cefr, type: i.type, skill: i.skill,
         prompt: i.type === 'gap_fill' ? maskPrompt(i.prompt) : i.prompt,
