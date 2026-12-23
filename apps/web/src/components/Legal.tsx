@@ -45,7 +45,7 @@ export function DocBody({ text }: { text: string }) {
 }
 
 export const DraftNote = ({ lang = 'en' }: { lang?: Lang }) => (
-  <p className="notice warn small" lang={lang}>{lang === 'es' ? 'Borrador. Un abogado tiene que revisarlo; aún no está en vigor.' : 'Draft. A lawyer has to review it; it is not in force yet.'}</p>
+  <p className="notice warn small draft-note" lang={lang}>{lang === 'es' ? 'Borrador: falta la revisión de un abogado.' : 'Draft: a lawyer still has to review it.'}</p>
 );
 
 export const answerOf = (d: DocState) => !d.current ? null
