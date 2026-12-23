@@ -11,7 +11,8 @@ import { createDb } from '../src/db/client.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { seed } from '../src/db/seed.js';
 import { loadEnv, type Env } from '../src/env.js';
-import { readApart } from '../src/lib/documents.js';
+import { extractDocumentText, readApart, tidy } from '../src/lib/documents.js';
+import { hideContacts } from '../src/lib/privacy.js';
 import { checkZip } from '../src/lib/zip.js';
 
 const DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://treoo:treoo@localhost:5432/treoo_test';
@@ -214,5 +215,27 @@ describe('the AI cannot be spent or steered by one person', () => {
     const on = await make({ AI_DAILY_TOTAL: '4' }, real({ runTask: (t) => { used++; return mock.runTask(t); } }));
     for (let n = 0; n < 3; n++) { const t = await enter('teacher'); await ask(t, on); await ask(t, on); }
     expect(used).toBe(4);
+  });
+});
+
+describe('text files', () => {
+  it('tidies spaces at the end of lines and extra empty lines', () => {
+    expect(tidy('\uFEFFOne  \t\r\n\r\n\r\n\r\nTwo\u0000 \r  three  ')).toBe('One\n\nTwo\n  three');
+  });
+  it('reads a file of the largest size quickly, whatever it contains', async () => {
+    const size = 10 * 1024 * 1024;
+    for (const filler of [' ', '\t', '\n', ' \n', '\r', 'a ']) {
+      const started = performance.now();
+      const text = await extractDocumentText(Buffer.from(`Start${filler.repeat(size / filler.length - 10)}`), 'md');
+      expect(text.startsWith('Start')).toBe(true);
+      expect(performance.now() - started).toBeLessThan(2000);
+    }
+  });
+  it('looks for contact details in a long text quickly', () => {
+    const h = hideContacts();
+    const long = 'a'.repeat(50_000);
+    const started = performance.now();
+    expect(h.hide(`${long} write to ana.perez+school@mail.example.com now`)).toBe(`${long} write to Contact_1 now`);
+    expect(performance.now() - started).toBeLessThan(300);
   });
 });

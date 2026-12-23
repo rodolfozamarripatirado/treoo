@@ -46,6 +46,16 @@ export async function readApart(buf: Buffer, kind: Exclude<DocumentKind, 'md'>, 
   }
 }
 
+/** Even spaces between lines, reading only as much as could end up in the material. */
+export function tidy(raw: string): string {
+  return raw.slice(0, MAX_MATERIAL_TEXT * 20)
+    .replace(/\u0000/g, '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n').map((line) => line.trimEnd()).join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 /**
  * Reads the text of an uploaded PDF, Word or Markdown file on the server.
  * The original file is never changed. Scanned PDFs have no text layer: the teacher
@@ -63,12 +73,7 @@ export async function extractDocumentText(buf: Buffer, kind: DocumentKind): Prom
   } catch (e) {
     throw new EmptyDocumentError(`The file could not be read (${(e as Error).message}). Upload a photo of the page or paste the text.`);
   }
-  const text = raw
-    .replace(/\r\n?/g, '\n')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/\u0000/g, '')
-    .trim();
+  const text = tidy(raw);
   if (!text) {
     throw new EmptyDocumentError(
       kind === 'pdf'
