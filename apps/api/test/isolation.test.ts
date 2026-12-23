@@ -70,7 +70,8 @@ describe('nobody reaches another school', () => {
   });
 
   it('asks for a session everywhere except the public pages', async () => {
-    const open = ['/api/health', '/api/try', '/api/try/', '/api/try/join', '/api/auth/login', '/api/auth/logout'];
+    // An invitation can be read before signing in, with its secret link.
+    const open = ['/api/invitations/open', '/api/health', '/api/try', '/api/try/', '/api/try/join', '/api/auth/login', '/api/auth/logout'];
     const answered: string[] = [];
     for (const r of routes) {
       if (open.includes(r.url)) continue;

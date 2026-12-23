@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Person, type Role } from '../api';
 import { DialogForm } from '../components/admin';
+import { InviteLink, PendingInvitations, wasInvited, type Invited } from '../components/Invitations';
 import { Dialog, ErrorNote, Loading, useToast } from '../components/ui';
 import { useLoad, useSession } from '../session';
 
@@ -21,11 +22,13 @@ export function People() {
   const bringBack = async (p: Person) => {
     try { await api(`/people/${p.id}/restore`, { method: 'POST', body: {} }); toast(`${p.displayName} is back`); refresh(); } catch (e) { toast((e as Error).message); }
   };
+  const [invited, setInvited] = useState<Invited | null>(null);
   const add = async () => {
-    setErr(null);
+    setErr(null); setInvited(null);
     try {
-      await api('/people', { body: { ...form, password: form.password || undefined } });
-      toast(`${form.displayName} added`); setForm({ displayName: '', email: '', role: form.role, password: '' }); people.reload();
+      const r = await api<object>('/people', { body: { ...form, password: form.password || undefined } });
+      if (wasInvited(r)) setInvited(r); else toast(`${form.displayName} added`);
+      setForm({ displayName: '', email: '', role: form.role, password: '' }); people.reload();
     } catch (e) { setErr((e as Error).message); }
   };
   return (
@@ -39,11 +42,13 @@ export function People() {
           <label className="field">Name<input value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} /></label>
           <label className="field">Email<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
           <label className="field">Role<select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}><option value="student">Student</option><option value="teacher">Teacher</option><option value="admin">Admin</option></select></label>
-          <label className="field">First password <span className="hint">Only for new accounts. At least 10 characters. Write it down for them.</span><input autoComplete="off" spellCheck={false} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
+          <label className="field">First password <span className="hint">Only for new accounts. At least 10 characters. Write it down for them. Someone who already uses Treoo gets a link instead.</span><input autoComplete="off" spellCheck={false} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
         </div>
         <button className="btn primary" style={{ justifySelf: 'start' }} disabled={!form.displayName || !form.email} onClick={add}>Add person</button>
+        {invited && <InviteLink v={invited} />}
         </div>
       </details>
+      <PendingInvitations version={people.data} />
       <div className="tabs" role="tablist">
         {(['', 'student', 'teacher', 'admin'] as const).map((r) => <button key={r} role="tab" aria-selected={role === r} onClick={() => setRole(r)}>{r ? `${r[0]!.toUpperCase()}${r.slice(1)}s` : 'Everyone'}</button>)}
       </div>

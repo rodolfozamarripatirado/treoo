@@ -50,6 +50,8 @@ export const appUser = treoo.table('app_user', {
   email: text('email').notNull(),
   passwordHash: text('password_hash').notNull(),
   displayName: text('display_name').notNull(),
+  /** False while the password is the first one, which an administrator wrote and still knows. */
+  passwordOwn: boolean('password_own').notNull().default(false),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('app_user_email_uq').on(sql`lower(${t.email})`)]);
 
@@ -800,3 +802,18 @@ export const classQuizAnswer = treoo.table('class_quiz_answer', {
   position: integer('position').notNull(),
   choice: integer('choice').notNull(),
 }, (t) => [primaryKey({ columns: [t.quizId, t.studentId, t.position] })]);
+
+/** An existing account joins another school only when its owner accepts, with the link the administrator hands over. */
+export const invitation = treoo.table('invitation', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  academyId: uuid('academy_id').notNull().references(() => academy.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => appUser.id, { onDelete: 'cascade' }),
+  role: roleEnum('role').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  invitedBy: uuid('invited_by').references(() => appUser.id, { onDelete: 'set null' }),
+  /** Set when it comes from Hiring: accepting also finishes the hire. */
+  candidateId: uuid('candidate_id').references(() => candidate.id, { onDelete: 'cascade' }),
+  hiredOn: date('hired_on'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('invitation_person_uq').on(t.academyId, t.userId), index('invitation_user_idx').on(t.userId)]);
