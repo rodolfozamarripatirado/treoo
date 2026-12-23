@@ -76,6 +76,7 @@ a.stat:hover { border-color: var(--route); }
 .bare { list-style: none; margin: 0; padding: 0; }
 .obs { display: grid; grid-template-columns: 200px 1fr 1fr; gap: 24px; padding-top: 16px; border-top: 1px solid var(--rule); } .obs p + p, .obs .check { margin-top: 10px; }
 
+.dialog-form { width: min(560px, calc(100vw - 80px)); } dialog:has(.dialog-form) { max-width: min(620px, calc(100vw - 32px)); }
 .dialog-form h2 { margin: 0; } .dialog-form p { margin: 0; }
 .rate5 { border: 0; margin: 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; } .rate5 legend { font-weight: 700; padding: 0 0 6px; } .rate5 label { flex: 1; cursor: pointer; }
 .rate5 input { position: absolute; opacity: 0; width: 1px; min-height: 0; height: 1px; } .rate5 span { display: grid; place-items: center; min-height: 44px; border: 1px solid #aeb9e4; border-radius: 12px; font-weight: 700; } .rate5 input:checked + span { background: var(--route); border-color: var(--route); color: #fff; } .rate5 input:focus-visible + span { outline: 3px solid var(--route); outline-offset: 2px; }

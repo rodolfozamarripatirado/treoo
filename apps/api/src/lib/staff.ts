@@ -127,7 +127,7 @@ export async function computePayroll(db: Db, academyId: string, month: string, t
     if (toConfirm) warnings.push(`${plural(toConfirm, 'past class is', 'past classes are')} waiting to be confirmed and not included.`);
     for (const a of adjustments.filter((x) => x.teacherId === p.id)) items.push({ label: a.label, amountCents: a.amountCents });
 
-    if (p.status === 'ended' && !items.length && !warnings.length) continue;
+    if ((p.status === 'ended' || (p.hiredOn && p.hiredOn > to)) && !items.length && !warnings.length) continue;
     lines.push({
       teacherId: p.id, teacherName: p.displayName, classes: mine.length,
       classMinutes: mine.reduce((s, c) => s + c.minutes, 0), extraMinutes: myExtras.reduce((s, e) => s + e.minutes, 0),

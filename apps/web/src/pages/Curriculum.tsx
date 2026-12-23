@@ -27,7 +27,7 @@ export function Curriculum() {
   return (
     <>
       <div className="page-head">
-        <div><h1>Curriculum</h1><p className="muted">{isAdmin ? 'Levels, units and topics your academy teaches. Teachers link lessons to topics to track coverage.' : 'The academy curriculum. Link your lessons to topics to show coverage.'}</p></div>
+        <div><h1>Curriculum</h1><p className="muted">{isAdmin ? 'Levels, units and topics your school teaches. Teachers link lessons to topics to track coverage.' : 'The school curriculum. Link your lessons to topics to show coverage.'}</p></div>
         {isAdmin && <button className="btn primary" onClick={() => setEditing('new')}>New unit</button>}
       </div>
       <div className="tabs" role="tablist">
@@ -35,20 +35,6 @@ export function Curriculum() {
       </div>
       {!all.data ? <Loading /> : levels.length === 0 && editing !== 'new' ? <div className="empty"><p>No curriculum yet.{isAdmin ? ' Create the first unit.' : ''}</p></div> : null}
       {editing === 'new' && <UnitEditor initial={{ id: '', level: shown || 'B1', position: 0, title: '', description: null, topics: [{ title: '', objective: null, skill: null }] }} onDone={() => { setEditing(null); all.reload(); }} />}
-      {shown && (
-        <section className="sheet stack" style={{ marginBottom: 16 }}>
-          <div className="row" style={{ justifyContent: 'space-between' }}><h2 style={{ margin: 0 }}>Published versions, {shown}</h2>{levelPlans[0] && <span className="pill ready">Latest: version {levelPlans[0].version}</span>}</div>
-          <p className="muted small" style={{ margin: 0 }}>A version freezes the required topics at that moment. Groups follow the version assigned to them, so later edits here never change their coverage history.</p>
-          {levelPlans.map((p) => <div key={p.id} className="today-row"><span><strong>Version {p.version}</strong><span className="muted small"> {fmtDate(p.publishedAt)}, {p.publishedBy}{p.notes ? `, ${p.notes}` : ''}</span></span><span className="muted small">{p.topics} topics, {p.groups} {p.groups === 1 ? 'group' : 'groups'}</span></div>)}
-          {isAdmin && (<>
-            <ErrorNote msg={perr} />
-            <div className="row" style={{ alignItems: 'end' }}>
-              <label className="field" style={{ flex: 1, minWidth: 220 }}>What changed<input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Added Unit 4" /></label>
-              <button className="btn" onClick={async () => { setPerr(null); try { await api('/curriculum/plans', { body: { level: shown, notes } }); setNotes(''); plans.reload(); } catch (e) { setPerr((e as Error).message); } }}>Publish new version</button>
-            </div>
-          </>)}
-        </section>
-      )}
       <div className="stack">
         {units.map((u) => editing !== 'new' && editing?.id === u.id ? <UnitEditor key={u.id} initial={u} onDone={() => { setEditing(null); all.reload(); }} /> : (
           <section key={u.id} className="sheet stack">
@@ -58,6 +44,22 @@ export function Curriculum() {
           </section>
         ))}
       </div>
+      {shown && (
+        <details className="sheet" style={{ marginTop: 16 }}>
+          <summary className="summary-head">Saved versions of {shown}{levelPlans[0] && `, latest: ${levelPlans[0].version}`}</summary>
+          <div className="stack">
+          <p className="muted small" style={{ margin: 0 }}>Optional. A version keeps a copy of the required topics as they are today. Give it to a group from the group page, and later changes here will not affect that group.</p>
+          {levelPlans.map((p) => <div key={p.id} className="today-row"><span><strong>Version {p.version}</strong><span className="muted small"> {fmtDate(p.publishedAt)}, {p.publishedBy}{p.notes ? `, ${p.notes}` : ''}</span></span><span className="muted small">{p.topics} topics, {p.groups} {p.groups === 1 ? 'group' : 'groups'}</span></div>)}
+          {isAdmin && (<>
+            <ErrorNote msg={perr} />
+            <div className="row" style={{ alignItems: 'end' }}>
+              <label className="field" style={{ flex: 1, minWidth: 220 }}>What changed<input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Added Unit 4" /></label>
+              <button className="btn" onClick={async () => { setPerr(null); try { await api('/curriculum/plans', { body: { level: shown, notes } }); setNotes(''); plans.reload(); } catch (e) { setPerr((e as Error).message); } }}>Save as new version</button>
+            </div>
+          </>)}
+          </div>
+        </details>
+      )}
     </>
   );
 }

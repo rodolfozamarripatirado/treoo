@@ -1,10 +1,11 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { ctx } from '../auth/context.js';
-import { appUser, enrollment, studentGroup } from '../db/schema.js';
+import { appUser, classSession, enrollment, studentGroup } from '../db/schema.js';
 import { getGroup, getManagedGroup, memberRole } from '../lib/access.js';
 import { badRequest, forbidden } from '../lib/errors.js';
+import { academyTimeZone, localToday } from '../lib/schedule.js';
 import { optText, parse, reqText, uuidParam } from '../lib/validate.js';
 
 const GroupBody = z.object({
@@ -50,11 +51,20 @@ export const groupRoutes: FastifyPluginAsync = async (app) => {
   app.put('/:id', async (req) => {
     const c = ctx(req, 'admin');
     const { id } = parse(uuidParam, req.params);
-    await getGroup(db, c, id);
+    const before = await getGroup(db, c, id);
     const body = parse(GroupBody, req.body);
     await checkTeacher(c.academyId, body.teacherId);
-    const [g] = await db.update(studentGroup).set({ ...body, teacherId: body.teacherId ?? null }).where(and(eq(studentGroup.id, id), eq(studentGroup.academyId, c.academyId))).returning();
-    return g;
+    const today = localToday(await academyTimeZone(db, c.academyId));
+    return db.transaction(async (tx) => {
+      const [g] = await tx.update(studentGroup).set({ ...body, teacherId: body.teacherId ?? null }).where(and(eq(studentGroup.id, id), eq(studentGroup.academyId, c.academyId))).returning();
+      // Classes still to be taught follow the group, or their hours and pay would go to the previous teacher.
+      if (body.teacherId && body.teacherId !== before.teacherId) {
+        await tx.update(classSession).set({ teacherId: body.teacherId }).where(and(
+          eq(classSession.groupId, id), eq(classSession.academyId, c.academyId), eq(classSession.status, 'planned'), gte(classSession.scheduledOn, today),
+          sql`not exists (select 1 from treoo.teacher_attendance ta where ta.session_id = ${classSession.id})`));
+      }
+      return g;
+    });
   });
 
   app.get('/:id', async (req) => {

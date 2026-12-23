@@ -39,5 +39,5 @@ export function TrialBox({ role, folded }: { role: Role; folded?: boolean }) {
     </section>
   );
   // The side menu of a computer is already full, so there it opens on request.
-  return folded ? <details className="trial-fold"><summary>Change side</summary>{box}</details> : box;
+  return folded ? <details className="trial-fold" onToggle={(e) => e.currentTarget.open && e.currentTarget.scrollIntoView({ block: 'nearest' })}><summary>Change side</summary>{box}</details> : box;
 }
