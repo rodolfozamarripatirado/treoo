@@ -145,6 +145,37 @@ describe('main and backup AI', () => {
     await expect(ask(none)).rejects.toBeInstanceOf(AiUnavailableError);
   });
 
+  describe('with only the main one', () => {
+    const only = { AI_BACKUP_PROVIDER: '', AI_BACKUP_API_KEY: '', AI_BACKUP_MODEL: '', AI_BACKUP_BASE_URL: '' };
+    it('works and does not complain about a missing backup', async () => {
+      const s = setup(good, good, only);
+      expect((await ask(s.ai)).origin).toBe('api');
+      expect(await s.ai.status()).toMatchObject({ available: true, detail: 'Main AI ready (main-model).' });
+      expect(s.who()).not.toContain('backup');
+    });
+    it.each([['a hiccup', () => json({}, 502)], ['an unusable answer', () => says('{"action": "ma')], ['a busy moment', () => json({}, 429)]] as [string, Answer][])('tries again after %s', async (_n, first) => {
+      let n = 0;
+      const s = setup((i) => (n++ ? good() : first(i)), good, only);
+      expect((await ask(s.ai)).result.action).toBe('mark');
+      expect(s.who()).toEqual(['main', 'main']);
+    });
+    it('stops with a clear message, and works again as soon as the service does', async () => {
+      let up = false;
+      const s = setup(() => (up ? good() : json({}, 500)), good, only);
+      await expect(ask(s.ai)).rejects.toThrow('The AI is not answering right now.');
+      expect(s.who()).toEqual(['main', 'main']);
+      up = true;
+      expect((await ask(s.ai)).result.action).toBe('mark');
+    });
+    it('does not make people wait twice for a slow one or a bad key', async () => {
+      for (const f of [never, () => json({}, 401)] as Answer[]) {
+        const s = setup(f, good, only);
+        await expect(ask(s.ai)).rejects.toThrow('not answering');
+        expect(s.who()).toEqual(['main']);
+      }
+    });
+  });
+
   it('never sends contacts, and puts them back in the answer', async () => {
     const s = setup((init) => {
       const m = /Contact_\d/.exec(JSON.parse(String(init.body)).messages[0].content.split('<<<')[1])![0];

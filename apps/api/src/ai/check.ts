@@ -6,7 +6,7 @@
  * Never prints keys. Prints availability, then times a small lesson draft and a vocabulary suggestion.
  */
 import { createAiAdapter, type AiAdapter } from './adapter.js';
-import { apiSlots } from './failover.js';
+import { NO_BACKUP, apiSlots } from './failover.js';
 import { loadEnv } from '../env.js';
 
 const SAMPLE = [
@@ -41,6 +41,6 @@ console.log(`Mode: ${env.AI_MODE}`);
 if (env.AI_MODE === 'api') {
   for (const slot of apiSlots(env)) {
     console.log(`\n=== ${slot.name === 'main' ? 'Main AI' : 'Backup AI'} ===`);
-    if ('problem' in slot) { console.log(slot.problem); process.exitCode = 1; } else await check(slot.adapter);
+    if ('problem' in slot) { console.log(slot.problem); if (slot.problem !== NO_BACKUP) process.exitCode = 1; } else await check(slot.adapter);
   }
 } else await check(createAiAdapter(env));

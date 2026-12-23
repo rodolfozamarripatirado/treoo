@@ -64,7 +64,7 @@ export function LessonEditor() {
   const loc = useLocation();
   const [params] = useSearchParams();
   const { toast, node } = useToast();
-  const incoming = (loc.state ?? null) as { draft: Draft; origin: string; model: string; materialId: string } | null;
+  const incoming = (loc.state ?? null) as { draft: Draft; origin: string; model: string; checked?: boolean; materialId: string } | null;
 
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [form, setForm] = useState<Form | null>(null);
@@ -193,7 +193,7 @@ export function LessonEditor() {
           {!isNew && <button className="btn quiet" onClick={async () => { try { const r = await api<{ id: string }>(`/lessons/${id}/duplicate`, { method: 'POST' }); toast('Copy created'); nav(`/lessons/${r.id}`); } catch (e) { setError((e as Error).message); } }}>Duplicate</button>}
         </div>
       </div>
-      {incoming && <div className="notice info"><p>This is an unsaved proposal{incoming.origin === 'mock' ? ' from simulated AI' : ` from ${incoming.model}`}. Change anything you like — nothing is stored until you save, and saving never publishes to students.</p></div>}
+      {incoming && <div className="notice info"><p>This is an unsaved proposal{incoming.origin === 'mock' ? ' from simulated AI' : ` from ${incoming.model}`}. Change anything you like — nothing is stored until you save, and saving never publishes to students.</p>{incoming.draft.exercises && incoming.draft.exercises.length > 0 && <p>{incoming.checked === false ? 'The exercise answers were not double-checked. Read each one carefully.' : 'The AI can be wrong. Read the exercise answers before you use them.'}</p>}</div>}
       <div ref={errorRef}><ErrorNote msg={error ?? fieldErr} /></div>
 
       <div className={`editor ${material ? 'with-source' : ''} ${showEditor ? 'show-editor' : ''}`}>

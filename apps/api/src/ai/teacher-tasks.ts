@@ -19,7 +19,7 @@ export const isSpanish = (text: string) => /[ñ¿¡]/i.test(text)
 
 // ---------- What does the teacher need? ----------
 
-export const ACTIONS = ['plan', 'teach', 'close', 'mark', 'student', 'students', 'other'] as const;
+export const ACTIONS = ['plan', 'teach', 'close', 'mark', 'student', 'students', 'report', 'other'] as const;
 export const IntentSchema = z.object({
   action: z.enum(ACTIONS),
   /** Language topic for "plan", when the teacher names one. */
@@ -36,6 +36,7 @@ export function intentByWords(text: string): Intent {
   const is = (r: RegExp) => r.test(q);
   const base = { topic: null, student: null, reply: null };
   if (is(/\b(mark|marking|grade|grading|correct|califica\w*|corrig\w*|corregir|revisar respuestas)\b/)) return { ...base, action: 'mark' };
+  if (is(/\b(report|reports|informes?|reportes?)\b/)) return { ...base, action: 'report' };
   if (is(/\b(we did|we finished|we covered|class went|close (the|my) class|just taught|hoy vimos|vimos|terminamos|cerrar|cierra|di la clase|was absent|were absent|came late|falto|faltaron|no vino|no vinieron)\b/)) return { ...base, action: 'close' };
   if (is(/\b(plan|prepare|prepara\w*|planea\w*|planifica\w*|lesson|leccion|speaking|hablen|armar?)\b/)) {
     const about = /\b(?:about|on|sobre|acerca de)\s+(?!monday|tuesday|wednesday|thursday|friday|saturday|sunday)(.{2,80}?)(?:\s+(?:for|para|tomorrow|manana)\b.*|[.!?].*)?$/i.exec(text.trim());
@@ -57,7 +58,7 @@ export const intentTask = (text: string, sent = text): AiTask<Intent> => ({
   prompt: [
     'You route what a teacher of English writes on the start page of a school app. Pick exactly one action:',
     'plan: prepare or change a class. teach: start a class or take attendance. close: they tell you how a class they already taught went.',
-    'mark: mark or grade answers. student: ask about one named student. students: ask about the whole group. other: anything else.',
+    'mark: mark or grade answers. student: ask about one named student. students: ask about the whole group. report: write the report on a group that the school asks for. other: anything else.',
     'topic: only for plan, the language topic they name, otherwise null. student: the name as they wrote it, otherwise null.',
     'reply: only for other. One short sentence in the language of the teacher saying what you can help with here: planning, teaching, marking or a student. Never claim you did something. Otherwise null.',
     MARKS,

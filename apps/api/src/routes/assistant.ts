@@ -87,6 +87,11 @@ export const assistantRoutes: FastifyPluginAsync = async (app) => {
         return answer(say('I couldn’t tell which student you mean.', 'No supe de qué alumno hablas.'), '/students', say('See my students', 'Ver mis alumnos'));
       case 'students':
         return answer(say('Here are your students.', 'Estos son tus alumnos.'), '/students', say('See my students', 'Ver mis alumnos'));
+      case 'report': {
+        const groups = (await db.execute<{ id: string; name: string }>(sql`select g.id, g.name from treoo.student_group g where g.academy_id = ${c.academyId} ${mine(c)}`)).rows;
+        const g = groups.find((x) => plain(text).includes(plain(x.name)));
+        return answer(say('The report is ready. Check it before you send it.', 'El informe está listo. Revísalo antes de enviarlo.'), `/report${g ? `?group=${g.id}` : ''}`, say('See the report', 'Ver el informe'));
+      }
       default:
         return answer(intent.reply ?? say('I can plan a class, start one, mark answers or tell you how a student is doing.', 'Puedo preparar una clase, empezarla, calificar respuestas o decirte cómo va un alumno.'), null, null);
     }

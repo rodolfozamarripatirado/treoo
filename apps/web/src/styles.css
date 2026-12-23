@@ -452,3 +452,14 @@ label.field.inline input { width: 90px; text-align: center; }
 .goal-steps i.reached { background: #2fa866; } .goal-steps i.practising { background: #ffd84d; }
 .goal-edit { padding: 0 0 18px; }
 .goal-wide .goal-line { margin: 0 0 18px; }
+
+/* Teacher: report for the school */
+.report { margin: 22px 0; }
+.report header p { margin: 4px 0 0; }
+.report h3 { margin: 20px 0 4px; }
+.report ul { list-style: none; margin: 0; padding: 0; }
+.report li { padding: 10px 0; border-top: 1px solid var(--rule); break-inside: avoid; }
+.report li strong, .report li span { display: block; overflow-wrap: anywhere; }
+.report li span { color: var(--ink-soft); }
+.print-only { display: none; }
+@media print { .no-print, .topbar-mobile, .rail, .toast { display: none !important; } .print-only { display: block; } .shell { display: block; } .page { padding: 0; margin: 0; } .report { margin: 0; } }
