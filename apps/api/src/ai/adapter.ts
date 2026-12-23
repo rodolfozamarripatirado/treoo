@@ -3,10 +3,13 @@ import { placeAnswer, setsFor } from './practice-bank.js';
 import { classPlanJsonSchema, classPlanPrompt, mockClassPlan, readClassPlan, type ClassPlanReply, type ClassPlanRequest } from './class-plan.js';
 import type { AiTask } from './teacher-tasks.js';
 import type { Env } from '../env.js';
+import { AiUnavailableError } from './errors.js';
+import { createFailoverAdapter, type AiLog } from './failover.js';
 
 /**
  * Backend AI adapter (08 §3-4). The frontend never talks to a model provider.
- * Modes: manual (disabled), mock (labelled simulated output), ollama (real inference).
+ * Modes: manual (disabled), mock (labelled simulated output), ollama and openrouter (one real provider),
+ * api (a main provider with a backup, see failover.ts).
  * Every result states its origin so simulated output is never mistaken for AI quality evidence.
  */
 
@@ -59,7 +62,7 @@ export const VocabSuggestionSchema = z.object({
   })).max(20),
 });
 export type VocabSuggestion = z.infer<typeof VocabSuggestionSchema>['items'];
-export type AiOrigin = 'mock' | 'ollama' | 'openrouter';
+export type AiOrigin = 'mock' | 'ollama' | 'openrouter' | 'api';
 
 // ---------- Student practice (100 graded exercises, B1 to C2) ----------
 
@@ -153,7 +156,7 @@ const vocabJsonSchema = {
     properties: { term: { type: 'string' }, partOfSpeech: { type: 'string' }, meaning: { type: 'string' }, example: { type: 'string' } } } } },
 };
 
-export class AiUnavailableError extends Error {}
+export { AiUnavailableError };
 
 function readTask<T>(task: AiTask<T>, content: string): T {
   let raw: unknown;
@@ -317,6 +320,7 @@ function practiceEvaluationPrompt(r: PracticeEvaluationRequest): string {
     `Exercise (${r.type}): ${r.prompt}`,
     r.modelAnswer ? `Reference answer (other correct answers are accepted): ${r.modelAnswer}` : '',
     `Student answer: ${r.answer.slice(0, 2000)}`,
+    'Words such as Person_1 or Contact_1 stand for a real name or contact and are correct as written.',
     'Judge grammar, vocabulary range, task completion and level appropriateness. Be fair for the level: at B1 minor slips are normal when meaning is clear; at C2 the answer must be precise and natural.',
     'score is a number from 0 to 1 in steps of 0.25. Give 0 when the answer is blank, off-topic or not in English.',
     'feedback: one or two short sentences: what was good and one concrete way to improve.',
@@ -556,13 +560,14 @@ function sanitiseGuide(raw: unknown) {
 // ---------------- OpenRouter (OpenAI-compatible API) ----------------
 
 /** OpenAI-style strict JSON Schema: every object closed, every property required. */
-function strictSchema(schema: unknown): unknown {
+export function strictSchema(schema: unknown): unknown {
   if (!schema || typeof schema !== 'object') return schema;
   const s = { ...(schema as Record<string, unknown>) };
   if (s.type === 'object' && s.properties) {
     const props = Object.fromEntries(Object.entries(s.properties as Record<string, unknown>).map(([k, v]) => [k, strictSchema(v)]));
     return { ...s, properties: props, required: Object.keys(props), additionalProperties: false };
   }
+  if (Array.isArray(s.anyOf)) return { ...s, anyOf: s.anyOf.map(strictSchema) };
   if (s.type === 'array' && s.items) return { ...s, items: strictSchema(s.items) };
   return s;
 }
@@ -573,6 +578,73 @@ function parseJsonLoose(text: string): unknown {
   return JSON.parse(t);
 }
 
+export type ChatMessage = { role: 'user'; content: string | ({ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } })[] };
+/** One question to a chat model; returns the text of its answer. `quick` marks short tasks someone is waiting for. */
+export type Chat = (model: string, messages: ChatMessage[], schema?: { name: string; schema: unknown }, quick?: boolean) => Promise<string>;
+
+/** Every AI feature on top of one chat function. Answers are always checked before they are used. */
+export function createChatAdapter(o: { mode: 'openrouter' | 'api'; textModel: string; visionModel: string; chat: Chat; status: AiAdapter['status'] }): AiAdapter {
+  return {
+    mode: o.mode,
+    status: o.status,
+    async extract(image) {
+      const text = await o.chat(o.visionModel, [{ role: 'user', content: [
+        { type: 'text', text: EXTRACT_PROMPT },
+        { type: 'image_url', image_url: { url: `data:${image.mime};base64,${image.base64}` } },
+      ] }]);
+      return { text: text.trim(), origin: o.mode };
+    },
+    async draftLesson(r) {
+      const content = await o.chat(o.textModel, [{ role: 'user', content: draftPrompt(r) }], { name: 'lesson_draft', schema: lessonJsonSchema });
+      let parsed: unknown;
+      try { parsed = parseJsonLoose(content); } catch { throw new AiUnavailableError('The AI returned an invalid draft. Try again or continue manually.'); }
+      const result = LessonDraftSchema.safeParse(sanitiseDraft(parsed));
+      if (!result.success) throw new AiUnavailableError('The AI draft did not match the expected structure. Try again or continue manually.');
+      return { draft: result.data, origin: o.mode, model: o.textModel };
+    },
+    async suggestVocab(r) {
+      const content = await o.chat(o.textModel, [{ role: 'user', content: vocabPrompt(r) }], { name: 'vocabulary', schema: vocabJsonSchema });
+      let parsed: unknown;
+      try { parsed = parseJsonLoose(content); } catch { throw new AiUnavailableError('The AI returned an invalid vocabulary list. Try again or add words manually.'); }
+      const result = VocabSuggestionSchema.safeParse(parsed);
+      if (!result.success) throw new AiUnavailableError('The AI vocabulary list did not match the expected structure.');
+      return { items: result.data.items.filter((i) => i.term.trim()), origin: o.mode };
+    },
+    async planClass(r) {
+      const content = await o.chat(o.textModel, [{ role: 'user', content: classPlanPrompt(r) }], { name: 'class_plan', schema: classPlanJsonSchema });
+      return { ...parseClassPlan(content, r), origin: o.mode };
+    },
+    async runTask(task) {
+      const content = await o.chat(o.textModel, [{ role: 'user', content: task.prompt }], { name: task.name, schema: task.jsonSchema }, !task.long);
+      return { result: readTask(task, content), origin: o.mode };
+    },
+    async generatePractice(r) {
+      const content = await o.chat(o.textModel, [{ role: 'user', content: practicePrompt(r) }], { name: 'practice_batch', schema: practiceBatchJsonSchema });
+      let parsed: unknown;
+      try { parsed = parseJsonLoose(content); } catch { throw new AiUnavailableError('The AI returned an invalid practice set. Try again.'); }
+      const result = PracticeBatchSchema.safeParse(sanitisePracticeBatch(parsed));
+      if (!result.success) throw new AiUnavailableError('The AI practice set did not match the expected structure. Try again.');
+      return { items: result.data.items, origin: o.mode };
+    },
+    async evaluatePracticeAnswer(r) {
+      const content = await o.chat(o.textModel, [{ role: 'user', content: practiceEvaluationPrompt(r) }], { name: 'practice_evaluation', schema: practiceEvaluationJsonSchema }, true);
+      let parsed: unknown;
+      try { parsed = parseJsonLoose(content); } catch { throw new AiUnavailableError('The AI returned an invalid evaluation. Try again.'); }
+      const result = PracticeEvaluationSchema.safeParse(sanitiseEvaluation(parsed));
+      if (!result.success) throw new AiUnavailableError('The AI evaluation did not match the expected structure. Try again.');
+      return { ...result.data, origin: o.mode };
+    },
+    async summarisePractice(r) {
+      const content = await o.chat(o.textModel, [{ role: 'user', content: practiceSummaryPrompt(r) }], { name: 'practice_summary', schema: practiceSummaryJsonSchema }, true);
+      let parsed: unknown;
+      try { parsed = parseJsonLoose(content); } catch { throw new AiUnavailableError('The AI returned an invalid practice summary. Try again.'); }
+      const result = PracticeSummarySchema.safeParse(sanitiseSummary(parsed));
+      if (!result.success) throw new AiUnavailableError('The AI practice summary did not match the expected structure. Try again.');
+      return { summary: result.data, origin: o.mode };
+    },
+  };
+}
+
 export function createOpenRouterAdapter(env: Env, fetchImpl: typeof fetch = fetch): AiAdapter {
   const key = env.OPENROUTER_API_KEY?.trim();
   const headers = () => ({
@@ -581,9 +653,7 @@ export function createOpenRouterAdapter(env: Env, fetchImpl: typeof fetch = fetc
     'x-title': 'Treoo',
     ...(env.APP_URL ? { 'http-referer': env.APP_URL } : {}),
   });
-  type Msg = { role: 'user'; content: string | ({ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } })[] };
-
-  const chat = async (model: string, messages: Msg[], schema?: { name: string; schema: unknown }): Promise<string> => {
+  const chat: Chat = async (model, messages, schema) => {
     if (!key) throw new AiUnavailableError('OpenRouter is selected but OPENROUTER_API_KEY is not set.');
     const send = async (structured: boolean) => {
       const body: Record<string, unknown> = {
@@ -609,8 +679,8 @@ export function createOpenRouterAdapter(env: Env, fetchImpl: typeof fetch = fetc
     return json.choices?.[0]?.message?.content ?? '';
   };
 
-  return {
-    mode: 'openrouter',
+  return createChatAdapter({
+    mode: 'openrouter', textModel: env.OPENROUTER_TEXT_MODEL, visionModel: env.OPENROUTER_VISION_MODEL, chat,
     async status() {
       const models = { text: env.OPENROUTER_TEXT_MODEL, vision: env.OPENROUTER_VISION_MODEL };
       if (!key) return { mode: 'openrouter', available: false, detail: 'OPENROUTER_API_KEY is not set.', models };
@@ -625,62 +695,7 @@ export function createOpenRouterAdapter(env: Env, fetchImpl: typeof fetch = fetc
         return { mode: 'openrouter', available: false, detail: `OpenRouter unreachable: ${(e as Error).message}`, models };
       }
     },
-    async extract(image) {
-      const text = await chat(env.OPENROUTER_VISION_MODEL, [{ role: 'user', content: [
-        { type: 'text', text: EXTRACT_PROMPT },
-        { type: 'image_url', image_url: { url: `data:${image.mime};base64,${image.base64}` } },
-      ] }]);
-      return { text: text.trim(), origin: 'openrouter' };
-    },
-    async draftLesson(r) {
-      const content = await chat(env.OPENROUTER_TEXT_MODEL, [{ role: 'user', content: draftPrompt(r) }], { name: 'lesson_draft', schema: lessonJsonSchema });
-      let parsed: unknown;
-      try { parsed = parseJsonLoose(content); } catch { throw new AiUnavailableError('The AI returned an invalid draft. Try again or continue manually.'); }
-      const result = LessonDraftSchema.safeParse(sanitiseDraft(parsed));
-      if (!result.success) throw new AiUnavailableError('The AI draft did not match the expected structure. Try again or continue manually.');
-      return { draft: result.data, origin: 'openrouter', model: env.OPENROUTER_TEXT_MODEL };
-    },
-    async suggestVocab(r) {
-      const content = await chat(env.OPENROUTER_TEXT_MODEL, [{ role: 'user', content: vocabPrompt(r) }], { name: 'vocabulary', schema: vocabJsonSchema });
-      let parsed: unknown;
-      try { parsed = parseJsonLoose(content); } catch { throw new AiUnavailableError('The AI returned an invalid vocabulary list. Try again or add words manually.'); }
-      const result = VocabSuggestionSchema.safeParse(parsed);
-      if (!result.success) throw new AiUnavailableError('The AI vocabulary list did not match the expected structure.');
-      return { items: result.data.items.filter((i) => i.term.trim()), origin: 'openrouter' };
-    },
-    async planClass(r) {
-      const content = await chat(env.OPENROUTER_TEXT_MODEL, [{ role: 'user', content: classPlanPrompt(r) }], { name: 'class_plan', schema: classPlanJsonSchema });
-      return { ...parseClassPlan(content, r), origin: 'openrouter' };
-    },
-    async runTask(task) {
-      const content = await chat(env.OPENROUTER_TEXT_MODEL, [{ role: 'user', content: task.prompt }], { name: task.name, schema: task.jsonSchema });
-      return { result: readTask(task, content), origin: 'openrouter' };
-    },
-    async generatePractice(r) {
-      const content = await chat(env.OPENROUTER_TEXT_MODEL, [{ role: 'user', content: practicePrompt(r) }], { name: 'practice_batch', schema: practiceBatchJsonSchema });
-      let parsed: unknown;
-      try { parsed = parseJsonLoose(content); } catch { throw new AiUnavailableError('The AI returned an invalid practice set. Try again.'); }
-      const result = PracticeBatchSchema.safeParse(sanitisePracticeBatch(parsed));
-      if (!result.success) throw new AiUnavailableError('The AI practice set did not match the expected structure. Try again.');
-      return { items: result.data.items, origin: 'openrouter' };
-    },
-    async evaluatePracticeAnswer(r) {
-      const content = await chat(env.OPENROUTER_TEXT_MODEL, [{ role: 'user', content: practiceEvaluationPrompt(r) }], { name: 'practice_evaluation', schema: practiceEvaluationJsonSchema });
-      let parsed: unknown;
-      try { parsed = parseJsonLoose(content); } catch { throw new AiUnavailableError('The AI returned an invalid evaluation. Try again.'); }
-      const result = PracticeEvaluationSchema.safeParse(sanitiseEvaluation(parsed));
-      if (!result.success) throw new AiUnavailableError('The AI evaluation did not match the expected structure. Try again.');
-      return { ...result.data, origin: 'openrouter' };
-    },
-    async summarisePractice(r) {
-      const content = await chat(env.OPENROUTER_TEXT_MODEL, [{ role: 'user', content: practiceSummaryPrompt(r) }], { name: 'practice_summary', schema: practiceSummaryJsonSchema });
-      let parsed: unknown;
-      try { parsed = parseJsonLoose(content); } catch { throw new AiUnavailableError('The AI returned an invalid practice summary. Try again.'); }
-      const result = PracticeSummarySchema.safeParse(sanitiseSummary(parsed));
-      if (!result.success) throw new AiUnavailableError('The AI practice summary did not match the expected structure. Try again.');
-      return { summary: result.data, origin: 'openrouter' };
-    },
-  };
+  });
 }
 
 // ---------------- Mock (simulated) ----------------
@@ -914,7 +929,8 @@ export function createManualAdapter(): AiAdapter {
   };
 }
 
-export function createAiAdapter(env: Env): AiAdapter {
+export function createAiAdapter(env: Env, log?: AiLog): AiAdapter {
+  if (env.AI_MODE === 'api') return createFailoverAdapter(env, { log });
   if (env.AI_MODE === 'ollama') return createOllamaAdapter(env);
   if (env.AI_MODE === 'openrouter') return createOpenRouterAdapter(env);
   if (env.AI_MODE === 'mock') return createMockAdapter();

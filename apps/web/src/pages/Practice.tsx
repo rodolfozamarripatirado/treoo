@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { api, fmtDate } from '../api';
+import { ApiError, api, fmtDate } from '../api';
 import { AiPill, ErrorNote, Loading } from '../components/ui';
 import { useLoad } from '../session';
 
@@ -141,13 +141,17 @@ function RankBar({ r }: { r: RankRowData }) {
   );
 }
 
+type Compare = { message: string; modelAnswer: string | null; explanation: string | null };
+
 function PracticeSession({ id }: { id: string }) {
   const { data, error, reload } = useLoad(() => api<SessionDetail>(`/portal/practice/${id}`), [id]);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [answer, setAnswer] = useState<number | string | string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { setAnswer(null); setErr(null); }, [currentId]);
+  /** The example to compare with when the AI cannot check a written answer. */
+  const [compare, setCompare] = useState<Compare | null>(null);
+  useEffect(() => { setAnswer(null); setErr(null); setCompare(null); }, [currentId]);
 
   if (error) return <ErrorNote msg={error} />;
   if (!data) return <Loading />;
@@ -162,14 +166,18 @@ function PracticeSession({ id }: { id: string }) {
     const arr = Array.isArray(answer) ? [...answer] : Array(current?.gaps ?? 0).fill('');
     arr[idx] = val; setAnswer(arr);
   };
-  const send = async () => {
+  const send = async (selfScore?: 0 | 0.5 | 1) => {
     if (!current) return;
     setBusy(true); setErr(null);
     try {
       setCurrentId(current.id);
-      await api(`/portal/practice/${id}/items/${current.id}/answer`, { body: { answer } });
+      await api(`/portal/practice/${id}/items/${current.id}/answer`, { body: { answer, selfScore } });
+      setCompare(null);
       reload();
-    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'ai_unavailable' && e.details) setCompare({ ...(e.details as Compare), message: e.message });
+      else setErr((e as Error).message);
+    } finally { setBusy(false); }
   };
   const displayAnswer = (i: ItemView) => i.type === 'single_choice' ? i.options?.[i.answer as number]
     : i.type === 'gap_fill' ? (i.answer as string[]).join(', ')
@@ -240,7 +248,19 @@ function PracticeSession({ id }: { id: string }) {
                 </label>
               )}
               <ErrorNote msg={err} />
-              <button className="btn primary wide" disabled={busy || !ready} onClick={() => void send()}>{busy ? 'Checking…' : 'Check answer'}</button>
+              {compare ? (
+                <div className="notice info stack" role="status">
+                  <p>{compare.message}</p>
+                  {compare.modelAnswer && <p>Example: <em>{compare.modelAnswer}</em></p>}
+                  {compare.explanation && <p className="small">{compare.explanation}</p>}
+                  <div className="row">
+                    <button className="btn" disabled={busy} onClick={() => void send(1)}>I got it</button>
+                    <button className="btn" disabled={busy} onClick={() => void send(0.5)}>Nearly</button>
+                    <button className="btn" disabled={busy} onClick={() => void send(0)}>Not yet</button>
+                  </div>
+                  <button className="btn quiet" disabled={busy || !ready} onClick={() => void send()}>{busy ? 'Checking…' : 'Try the AI again'}</button>
+                </div>
+              ) : <button className="btn primary wide" disabled={busy || !ready} onClick={() => void send()}>{busy ? 'Checking…' : 'Check answer'}</button>}
             </>
           )}
         </section>

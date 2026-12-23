@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** Docker Compose passes unset variables as empty strings. */
+const optional = z.string().optional().transform((v) => v?.trim() || undefined);
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
@@ -13,8 +16,14 @@ const EnvSchema = z.object({
   /** Lets anyone who can open the app try it in a private copy of the demo school, without an account. */
   DEMO_TRY: z.enum(['true', 'false']).default('false'),
   WEB_DIST: z.string().optional(),
-  /** manual = no AI, mock = labelled simulated output, ollama = real inference */
-  AI_MODE: z.enum(['manual', 'mock', 'ollama', 'openrouter']).default('mock'),
+  /** manual = no AI, mock = labelled simulated output, ollama/openrouter = one provider, api = main provider with a backup */
+  AI_MODE: z.enum(['manual', 'mock', 'ollama', 'openrouter', 'api']).default('mock'),
+  /** AI_MODE=api. Provider: openrouter, openai, anthropic, gemini, groq, mistral, deepseek or custom (needs the base URL). */
+  AI_PRIMARY_PROVIDER: optional, AI_PRIMARY_API_KEY: optional, AI_PRIMARY_MODEL: optional, AI_PRIMARY_VISION_MODEL: optional, AI_PRIMARY_BASE_URL: optional,
+  AI_BACKUP_PROVIDER: optional, AI_BACKUP_API_KEY: optional, AI_BACKUP_MODEL: optional, AI_BACKUP_VISION_MODEL: optional, AI_BACKUP_BASE_URL: optional,
+  /** How long to wait for one provider: long work (a class, exercises, a photo) and short answers. */
+  AI_TIMEOUT_MS: z.coerce.number().positive().default(60_000),
+  AI_QUICK_TIMEOUT_MS: z.coerce.number().positive().default(20_000),
   OLLAMA_URL: z.string().url().default('http://localhost:11434'),
   OLLAMA_TEXT_MODEL: z.string().default('qwen3:8b'),
   OLLAMA_VISION_MODEL: z.string().default('qwen3-vl:4b-instruct'),

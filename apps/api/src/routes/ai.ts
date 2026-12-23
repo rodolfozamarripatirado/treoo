@@ -4,6 +4,7 @@ import { AiUnavailableError } from '../ai/adapter.js';
 import { ClassPlanSchema } from '../ai/class-plan.js';
 import { ctx } from '../auth/context.js';
 import { HttpError, badRequest } from '../lib/errors.js';
+import { hiderFor } from '../lib/privacy.js';
 import { optText, parse, reqText } from '../lib/validate.js';
 import { getMaterial } from './materials.js';
 
@@ -17,7 +18,7 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
 
   /** Proposes or changes a class in five steps. Nothing is stored: the teacher saves it as a lesson. */
   app.post('/class-plan', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
-    ctx(req, 'teacher', 'admin');
+    const c = ctx(req, 'teacher', 'admin');
     const body = parse(z.object({
       topic: reqText(200, 'Topic'),
       goal: optText(2000),
@@ -27,7 +28,13 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
       current: ClassPlanSchema.nullable().optional().transform((v) => v ?? null),
     }), req.body);
     try {
-      return await ai.planClass(body);
+      // Teachers write things like "Tomás needs more help", and a class can start from last week's notes.
+      const people = await hiderFor(db, c);
+      const { hide } = people;
+      return people.show(await ai.planClass({
+        ...body, topic: hide(body.topic), goal: body.goal && hide(body.goal), request: body.request && hide(body.request),
+        current: body.current && { goalCheck: hide(body.current.goalCheck), steps: body.current.steps.map((s) => ({ ...s, title: hide(s.title), instructions: hide(s.instructions) })) },
+      }));
     } catch (e) {
       if (e instanceof AiUnavailableError) throw new HttpError(503, 'ai_unavailable', `${e.message} You can still write the class yourself.`);
       throw e;
@@ -54,7 +61,8 @@ export const aiRoutes: FastifyPluginAsync = async (app) => {
     }
     if (!text) throw badRequest('Add or review the source text first.');
     try {
-      return await ai.draftLesson({ sourceText: text, level: body.level, topic, totalMinutes: body.totalMinutes ?? null, preferences: body.preferences });
+      const people = await hiderFor(db, c);
+      return people.show(await ai.draftLesson({ sourceText: text, level: body.level, topic, totalMinutes: body.totalMinutes ?? null, preferences: body.preferences && people.hide(body.preferences) }));
     } catch (e) {
       if (e instanceof AiUnavailableError) throw new HttpError(503, 'ai_unavailable', `${e.message} You can still build the lesson manually.`);
       throw e;

@@ -59,7 +59,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
     bodyLimit: 2 * 1024 * 1024,
     trustProxy: true,
   });
-  const svc: AppServices = { env, db, ai: deps.ai ?? createAiAdapter(env), storage: deps.storage ?? new Storage(path.resolve(env.UPLOAD_DIR)) };
+  const svc: AppServices = { env, db, ai: deps.ai ?? createAiAdapter(env, (e) => app.log.info(e, 'ai')), storage: deps.storage ?? new Storage(path.resolve(env.UPLOAD_DIR)) };
   app.decorate('svc', svc);
   app.decorateRequest('auth', null);
 

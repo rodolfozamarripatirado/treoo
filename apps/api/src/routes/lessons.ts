@@ -54,7 +54,7 @@ const LessonFields = z.object({
 });
 
 const CreateBody = LessonFields.extend({
-  aiOrigin: z.enum(['mock', 'ollama', 'openrouter']).nullable().optional().transform((v) => v ?? null),
+  aiOrigin: z.enum(['mock', 'ollama', 'openrouter', 'api']).nullable().optional().transform((v) => v ?? null),
   exercises: z.array(ExerciseBody).max(20).default([]),
 });
 const SaveBody = LessonFields.extend({ expectedRevision: z.number().int().positive() });

@@ -70,6 +70,7 @@ export function classPlanPrompt(r: ClassPlanRequest): string {
       ? `THE TEACHER SAYS: ${r.request}\nChange only what they ask for and copy the rest word for word. If they only ask a question, answer it in "reply" and set plan to null. If they change the length of the class, set totalMinutes to the new length.`
       : 'Propose the complete class.',
     '"reply": one or two short sentences for the teacher, in the language the teacher used (English if they said nothing), saying what you propose or changed.',
+    'Words such as Person_1 or Contact_1 stand for a real name or contact. Copy them exactly as written.',
     'Return JSON only.',
   ].filter(Boolean).join('\n');
 }
