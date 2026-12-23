@@ -25,11 +25,19 @@ export const hasBadComparative = (text: string) => BAD_COMPARATIVE.test(text);
 // Naming the grammar ("past simple") does not tell the student which word is wanted.
 const GRAMMAR = /^(?:the |an? )?(?:(?:past|present|future|perfect|simple|continuous|progressive|passive|active|modal|auxiliary|irregular|regular|comparative|superlative|verb|noun|adjective|adverb|preposition|article|pronoun|conjunction|gerund|infinitive|participle|conditional|first|second|third|zero|form|tense|positive|negative|word)\s*)+$/i;
 
-/** Whether the student sees the base word of every gap in brackets, e.g. "(go)". Without it several words may fit. */
+const wordsIn = (answer: string) => answer.split(/\s+/).length + (answer.match(/n['\u2019]t\b/g)?.length ?? 0);
+
+/**
+ * Whether the student sees the base word of every gap in brackets, e.g. "(go)". Without it several words may fit.
+ * A clue with more words than the answer does not count either: "have {{already}} finished (already + finish)".
+ */
 export function hasClue(prompt: string): boolean {
-  const gaps = gapsOf(prompt).length;
+  const answers = gapsOf(prompt), gaps = answers.length;
   const clues = [...prompt.replace(GAP, '_').matchAll(/\(([^()]+)\)/g)].flatMap((m) => m[1]!.split(/[,;]/)).filter((x) => x.trim() && !GRAMMAR.test(x.trim()));
-  return gaps > 0 && clues.length >= gaps;
+  if (!gaps || clues.length < gaps) return false;
+  const asked = clues.map((x) => x.split('+').length), room = answers.map((g) => Math.max(0, ...g.map(wordsIn)));
+  const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
+  return clues.length === gaps ? asked.every((n, i) => n <= room[i]!) : sum(asked) <= sum(room);
 }
 
 // Words a student cannot guess from the base word alone: "(good)" gives "better", never "far better".
@@ -96,7 +104,7 @@ const checkTask = (questions: Question[], source?: string, long = true): AiTask<
 });
 
 /**
- * For gaps written without a base word: which of the student's `wrong` answers (by gap number) are also right.
+ * More than one form can be right ("have lived", "have been living"): which of the student's `wrong` answers (by gap number) are also right.
  * Throws when the AI cannot answer; the marked answers then decide alone.
  */
 export async function alsoRight(ai: AiAdapter, prompt: string, given: string[], wrong: number[], skill: string): Promise<Set<number>> {

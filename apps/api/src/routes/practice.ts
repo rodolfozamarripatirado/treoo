@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { alsoRight, hasClue, keepCorrect, showAllWords } from '../ai/answer-check.js';
+import { placeAnswer, setsAbout } from '../ai/practice-bank.js';
 import { AiLimitError } from '../ai/errors.js';
 import { AiUnavailableError, PracticeSummarySchema, type PracticeItemDraft, type PracticeSummary } from '../ai/adapter.js';
 import { ctx, type Ctx } from '../auth/context.js';
@@ -18,6 +19,8 @@ import { gapAnswers, gapRight, maskPrompt } from './exercises.js';
 export const PRACTICE_TOTAL = 100;
 /** Enough to start on while the rest is written. */
 const FIRST_BATCH = 5;
+/** The daily practice opens with this many questions that need no waiting. */
+const DAILY_FIRST = 3;
 export const PRACTICE_STAGES = [
   { key: 'b1_choice', cefr: 'B1', type: 'single_choice', count: 20, difficulty: 'easy' },
   { key: 'b1_gaps', cefr: 'B1', type: 'gap_fill', count: 20, difficulty: 'medium' },
@@ -217,7 +220,7 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
     const c = ctx(req, 'student');
     const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
     const { s, items } = await loadSession(db, c, id);
-    if (s.status === 'active' && !s.dailyOn && items.length < s.total) void writeRest(c, id, s.topic);
+    if (s.status === 'active' && items.length < s.total) void (s.dailyOn ? fillDaily(c, id) : writeRest(c, id, s.topic));
     return reply.status(202).send({ ready: items.length });
   });
 
@@ -308,55 +311,113 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
     return rows.map(({ i }) => ({ position: 0, stage: i.stage, cefr: i.cefr, type: i.type as GeneratedRow['type'], skill: i.skill, prompt: i.prompt, options: i.options, correctAnswer: i.correctAnswer, modelAnswer: null, explanation: i.explanation }));
   };
 
-  /** Past mistakes first, then new questions about the latest class. */
-  const writeDaily = async (c: Ctx, today: string) => {
-    const again = (await openMistakes(db, c)).flatMap((m) => fromMistake(m) ?? []);
+  /** Treoo's own checked questions about a topic, which need no AI. Never one the student has had before. */
+  const ownQuestions = async (c: Ctx, focus: { topic: string; level: string | null }): Promise<GeneratedRow[]> => {
+    // They are written for B1.
+    if (focus.level && !/^B/i.test(focus.level)) return [];
+    const base = { position: 0, cefr: 'B1', modelAnswer: null };
+    const rows = setsAbout(focus.topic).flatMap((set): GeneratedRow[] => [
+      ...set.choice.map((q, n): GeneratedRow => { const { options, correct } = placeAnswer(q, n); return { ...base, stage: 'b1_choice', type: 'single_choice', skill: set.skill, prompt: q[0], options, correctAnswer: correct, explanation: q[4] }; }),
+      ...set.gaps.map(([prompt, why]): GeneratedRow => ({ ...base, stage: 'b1_gaps', type: 'gap_fill', skill: set.skill, prompt, options: null, correctAnswer: gapAnswers(prompt), explanation: why })),
+    ]);
+    if (!rows.length) return [];
+    const had = await db.select({ type: practiceItem.type, prompt: practiceItem.prompt, options: practiceItem.options }).from(practiceItem)
+      .innerJoin(practiceSession, eq(practiceSession.id, practiceItem.sessionId))
+      .where(and(eq(practiceSession.academyId, c.academyId), eq(practiceSession.studentId, c.userId), inArray(practiceItem.prompt, rows.map((r) => r.prompt))));
+    const seen = new Set(had.map(keyOf));
+    return rows.filter((r) => !seen.has(keyOf(r)));
+  };
+
+  /** Closes a daily set once every question in it is answered. Safe to call at any time. */
+  const closeDaily = async (id: string) => (await db.execute(sql`
+    update treoo.practice_session s set status = 'completed', completed_at = now()
+    where s.id = ${id} and s.status = 'active' and (select count(*) from treoo.practice_answer a where a.session_id = s.id) >= s.total returning s.id`)).rows.length > 0;
+
+  const dailyTopic = (focus: { topic: string; objective: string | null }) => [focus.topic, focus.objective].filter(Boolean).join('. ').slice(0, 600);
+
+  /** Writes the rest of a daily set while the student answers the first questions. It always ends with a set that can be finished. */
+  const fillDaily = async (c: Ctx, id: string) => {
+    if (writing.has(id)) return;
+    writing.add(id);
+    try {
+      const { s, items } = await loadSession(db, c, id);
+      const focus = await dailyFocus(db, c, s.dailyOn!);
+      const seen = new Set(items.map(({ i }) => keyOf(i)));
+      const used = new Set(items.map(({ i }) => i.position));
+      const free = Array.from({ length: s.total }, (_, k) => k).filter((k) => !used.has(k));
+      const save = async (rows: GeneratedRow[]) => {
+        const placed = rows.slice(0, free.length).map((r) => ({ ...r, position: free.shift()!, academyId: c.academyId, sessionId: id }));
+        if (placed.length) await db.insert(practiceItem).values(placed).onConflictDoNothing();
+      };
+      const missing = free.length;
+      if (missing) {
+        const people = await hiderFor(db, c);
+        const gapStage = PRACTICE_STAGES[/^(B2|C)/i.test(focus.level ?? '') ? 2 : 1];
+        const done = await Promise.allSettled(([[PRACTICE_STAGES[0], Math.floor(missing / 2)], [gapStage, Math.ceil(missing / 2)]] as const).map(([stage, want]) => writeStage({
+          stage, topic: dailyTopic(focus), people, seen, want, have: 0,
+          onBatch: async (rows, origin) => { await save(rows); await db.update(practiceSession).set({ origin }).where(eq(practiceSession.id, id)); },
+        })));
+        for (const d of done) if (d.status === 'rejected' && !(d.reason instanceof AiUnavailableError)) app.log.error(d.reason);
+        // The AI could not write them all: Treoo's own questions, then the ones waiting in the student's sets.
+        for (const more of [() => ownQuestions(c, focus), () => unanswered(c, DAILY_TOTAL * 2)]) {
+          if (!free.length) break;
+          await save((await more()).filter((r) => !seen.has(keyOf(r)) && seen.add(keyOf(r))));
+        }
+      }
+    } catch (e) { app.log.error(e); } finally {
+      try {
+        await db.execute(sql`update treoo.practice_session s set total = (select count(*) from treoo.practice_item i where i.session_id = s.id) where s.id = ${id} and s.status = 'active'`);
+        await closeDaily(id);
+      } catch (e) { app.log.error(e); }
+      writing.delete(id);
+    }
+  };
+
+  /** Opens the set of the day with questions that are ready now: past mistakes first, then Treoo's own about the latest class. */
+  const startDaily = async (c: Ctx, today: string) => {
     const focus = await dailyFocus(db, c, today);
-    const seen = new Set(again.map(keyOf));
-    const people = await hiderFor(db, c);
-    const topic = [focus.topic, focus.objective].filter(Boolean).join('. ').slice(0, 600);
-    const missing = DAILY_TOTAL - again.length;
-    const gapStage = PRACTICE_STAGES[/^(B2|C)/i.test(focus.level ?? '') ? 2 : 1];
     let origin = 'review';
-    const parts = await Promise.all(([[PRACTICE_STAGES[0], Math.ceil(missing / 2)], [gapStage, Math.floor(missing / 2)]] as const).map(async ([stage, want]) => {
-      const rows: GeneratedRow[] = [];
+    let rows: GeneratedRow[] = (await openMistakes(db, c)).flatMap((m) => fromMistake(m) ?? []);
+    if (rows.length < DAILY_FIRST) {
+      const seen = new Set(rows.map(keyOf));
+      rows.push(...(await ownQuestions(c, focus)).filter((r) => r.type === 'single_choice' && !seen.has(keyOf(r))).slice(0, DAILY_FIRST - rows.length));
+    }
+    if (!rows.length) {
+      // Nothing ready about this topic, so the student waits only for the first two.
       let failed: unknown = null;
-      try { await writeStage({ stage, topic, people, seen, want, have: 0, onBatch: async (r, o) => { rows.push(...r); origin = o; } }); } catch (e) { failed = e; }
-      return { rows, failed };
-    }));
-    for (const p of parts) if (p.failed && !(p.failed instanceof AiUnavailableError)) app.log.error(p.failed);
-    const fresh = parts.flatMap((p) => p.rows);
-    if (fresh.length < missing) {
-      for (const i of await unanswered(c, DAILY_TOTAL * 2)) {
-        if (fresh.length >= missing) break;
-        if (!seen.has(keyOf(i))) { seen.add(keyOf(i)); fresh.push(i); }
+      try { await writeStage({ stage: PRACTICE_STAGES[0], topic: dailyTopic(focus), people: await hiderFor(db, c), seen: new Set(), want: 2, have: 0, onBatch: async (r, o) => { rows.push(...r); origin = o; } }); } catch (e) { failed = e; }
+      if (failed && !(failed instanceof AiUnavailableError)) app.log.error(failed);
+      if (!rows.length) rows = await unanswered(c, DAILY_TOTAL);
+      if (!rows.length) {
+        if (failed) requireAi(failed);
+        throw new HttpError(503, 'ai_incomplete', 'We couldn\u2019t prepare your practice. Please try again.');
       }
     }
-    const rows = [...again, ...fresh];
-    if (!rows.length) {
-      const failed = parts.find((p) => p.failed)?.failed;
-      if (failed) requireAi(failed);
-      throw new HttpError(503, 'ai_incomplete', 'We couldn\u2019t prepare your practice. Please try again.');
-    }
     await db.transaction(async (tx) => {
-      const [s] = await tx.insert(practiceSession).values({ academyId: c.academyId, studentId: c.userId, topic: focus.topic, origin, dailyOn: today, total: rows.length }).onConflictDoNothing().returning();
+      const [s] = await tx.insert(practiceSession).values({ academyId: c.academyId, studentId: c.userId, topic: focus.topic, origin, dailyOn: today, total: DAILY_TOTAL }).onConflictDoNothing().returning();
       // Another device got there first: that set is today's.
       if (s) await tx.insert(practiceItem).values(rows.map((r, position) => ({ ...r, position, academyId: c.academyId, sessionId: s.id })));
     });
   };
   const preparing = new Map<string, Promise<void>>();
 
-  /** Today's five minutes. Nothing to choose: it opens the set of the day, writing it the first time. */
+  /** Today's five minutes. Nothing to choose: it opens the set of the day, and the last questions arrive while the student answers. */
   app.post('/practice/daily', { config: { rateLimit: { max: 20, timeWindow: '5 minutes', keyGenerator: perStudent } } }, async (req) => {
     const c = ctx(req, 'student');
     const today = localToday(await academyTimeZone(db, c.academyId));
     if (!(await findDaily(db, c, today))) {
       const key = `${c.academyId}:${c.userId}`;
-      const job = preparing.get(key) ?? writeDaily(c, today).finally(() => preparing.delete(key));
+      const job = preparing.get(key) ?? startDaily(c, today).finally(() => preparing.delete(key));
       preparing.set(key, job);
       await job;
     }
-    return detail(c, (await findDaily(db, c, today))!.id);
+    const { id } = (await findDaily(db, c, today))!;
+    const now = await detail(c, id);
+    if (now.status !== 'active' || now.writing || (now.items.length >= now.total && now.answered < now.total)) return now;
+    const rest = fillDaily(c, id);
+    // The simulated AI answers at once, so its sets are complete from the start.
+    if (ai.mode === 'mock') await rest;
+    return detail(c, id);
   });
 
   /** Answer one exercise. Closed items are auto-scored; written answers are evaluated by the AI. */
@@ -393,8 +454,8 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
       const given = answer as string[];
       const wrong = gaps.flatMap((alts, i) => (gapRight(alts, given[i]) ? [] : [i]));
       let others = new Set<number>();
-      // Older exercises may not show every word they expect, so another word can be right too.
-      if (wrong.length && (!hasClue(item.prompt) || showAllWords(item.prompt) !== item.prompt)) {
+      // Another form can be right too, so nothing is marked wrong before a second opinion.
+      if (wrong.length) {
         try {
           const people = await hiderFor(db, c);
           others = await alsoRight(ai, people.hide(item.prompt), given.map((g) => people.hide(g)), wrong, people.hide(item.skill));
@@ -431,9 +492,8 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
 
     const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(practiceAnswer).where(eq(practiceAnswer.sessionId, id))) as [{ n: number }];
     let completed = false;
-    if (n >= session.total && session.status !== 'completed' && session.dailyOn) {
-      await db.update(practiceSession).set({ status: 'completed', completedAt: new Date() }).where(eq(practiceSession.id, id));
-      completed = true;
+    if (session.dailyOn) {
+      completed = await closeDaily(id);
     } else if (n >= session.total && session.status !== 'completed') {
       const results = await skillResults(db, c.academyId, c.userId, id);
       const totalAttempts = results.reduce((sum, r) => sum + r.attempts, 0);

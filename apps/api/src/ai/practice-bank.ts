@@ -15,7 +15,7 @@ export interface BankSet {
 
 export const BANK: readonly BankSet[] = [
   {
-    skill: 'Present perfect', about: /present perfect|presente perfecto|experience|experienci|ever|never|life/,
+    skill: 'Present perfect', about: /present perfect|presente perfecto|experience|experienci|\bever\b|\bnever\b|\blife\b/,
     choice: [
       ['Which sentence is correct?', 'I have been to Scotland twice.', 'I have been to Scotland last year.', 'I am been to Scotland twice.', 'With a finished time, such as "last year", use the past simple.'],
       ['"___ you ever eaten sushi?"', 'Have', 'Did', 'Has', 'Ask about experiences with "Have you ever" and the past participle.'],
@@ -144,10 +144,15 @@ export const BANK: readonly BankSet[] = [
   },
 ];
 
+/** Only the sets about this topic. */
+export function setsAbout(topic: string): BankSet[] {
+  const q = topic.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return BANK.filter((b) => b.about.test(q));
+}
+
 /** The sets that fit the request first, then the rest. */
 export function setsFor(topic: string): BankSet[] {
-  const q = topic.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const fits = BANK.filter((b) => b.about.test(q));
+  const fits = setsAbout(topic);
   return [...fits, ...BANK.filter((b) => !fits.includes(b))];
 }
 
