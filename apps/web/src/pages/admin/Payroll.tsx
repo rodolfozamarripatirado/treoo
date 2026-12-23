@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { api, fmtDate } from '../../api';
+import { api, fmtDate, type Person } from '../../api';
 import { DialogForm, Face, Stepper, count, hours, money, monthName, shiftMonth, toCents, useMonth } from '../../components/admin';
 import { Dialog, ErrorNote, Loading, useToast } from '../../components/ui';
 import { useLoad } from '../../session';
@@ -13,10 +13,16 @@ interface Pay {
 const CURRENCIES = ['EUR', 'USD', 'GBP', 'MXN', 'COP', 'ARS', 'CLP', 'PEN', 'BRL', 'CAD'];
 const STEPS = [['open', 'Check hours'], ['approved', 'Approve'], ['paid', 'Pay']] as const;
 
+/** The teacher of a line. Someone removed from the school has no page to open. */
+const Who = ({ l, gone, children }: { l: Line; gone: boolean; children: ReactNode }) =>
+  gone ? <span className="who">{children}</span> : <Link className="who" to={`/teachers/${l.teacherId}`}>{children}</Link>;
+
 export function Payroll() {
   const now = new Date().toISOString().slice(0, 7);
   const [month, setMonth] = useMonth(now);
   const { data: p, error, reload } = useLoad(() => api<Pay>(`/staff/payroll?month=${month}`), [month]);
+  const former = useLoad(() => api<Person[]>('/people/former'), []);
+  const gone = new Set(former.data?.map((x) => x.id));
   const [adding, setAdding] = useState<Line | null>(null);
   const [approving, setApproving] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -48,14 +54,14 @@ export function Payroll() {
         <section className="card">
           {ready.lines.length === 0 ? <p className="muted">No teachers to pay this month.</p> : ready.lines.map((l) => (
             <article key={l.teacherId} className="pay-line">
-              <Link className="who" to={`/teachers/${l.teacherId}`}><Face id={l.teacherId} name={l.teacherName} /><span><b>{l.teacherName}</b><span className="muted small">{count(l.classes, 'class', 'classes')}, {hours(l.classMinutes + l.extraMinutes)}</span></span></Link>
+              <Who l={l} gone={gone.has(l.teacherId)}><Face id={l.teacherId} name={l.teacherName} /><span><b>{l.teacherName}</b><span className="muted small">{count(l.classes, 'class', 'classes')}, {hours(l.classMinutes + l.extraMinutes)}{gone.has(l.teacherId) && ', no longer in the school'}</span></span></Who>
               <div className="pay-items">
                 {l.items.map((i, n) => {
                   const a = ready.status === 'open' ? ready.adjustments.filter((x) => x.teacherId === l.teacherId)[n - (l.items.length - ready.adjustments.filter((x) => x.teacherId === l.teacherId).length)] : undefined;
                   return <div key={n}><span>{i.label}{a && <button className="link" onClick={() => act(() => api(`/staff/payroll/adjustments/${a.id}`, { method: 'DELETE' }), 'Removed')}>Remove</button>}</span><span>{money(i.amountCents, ready.currency)}</span></div>;
                 })}
                 {!l.items.length && <div className="muted">Nothing to pay</div>}
-                {l.warnings.map((w) => <p key={w} className="warn-line">{w}{ready.status === 'open' && (/confirmed/.test(w) ? <> <Link to="/attendance">Confirm classes</Link></> : /No pay agreed/.test(w) ? <> <Link to={`/teachers/${l.teacherId}`}>Set pay</Link></> : null)}</p>)}
+                {l.warnings.map((w) => <p key={w} className="warn-line">{w}{ready.status === 'open' && (/confirmed/.test(w) ? <> <Link to="/attendance">Confirm classes</Link></> : /No pay agreed/.test(w) && !gone.has(l.teacherId) ? <> <Link to={`/teachers/${l.teacherId}`}>Set pay</Link></> : null)}</p>)}
               </div>
               <strong className="num">{money(l.totalCents, ready.currency)}</strong>
               {ready.status === 'open' ? <button className="btn quiet" onClick={() => setAdding(l)} aria-label={`Add amount for ${l.teacherName}`}>Add amount</button> : <span />}

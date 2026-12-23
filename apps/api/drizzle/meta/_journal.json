@@ -92,6 +92,13 @@
       "when": 1798050821991,
       "tag": "0012_catch_up_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798053952753,
+      "tag": "0013_former_member",
+      "breakpoints": true
     }
   ]
 }
