@@ -28,7 +28,7 @@ export const homeworkTask = (r: { topic: string; level: string | null; goal: str
     'single_choice: three options; answer is the position of the right one, starting at 0.',
     'gap_fill: one natural sentence with one gap written as {{answer}} or {{answer|other correct answer}}, and always the base word in brackets at the end, so that only one answer is possible: "She {{went}} to Paris last summer. (go)". When the answer needs another word, such as never, not or much, show it too: (never + fly). Never leave out the base word and never write a grammar name there. Accept every correct form of it, such as {{did not see|didn\'t see}} or {{have lived|have been living}}, and never put a word in brackets that is already in the sentence.',
     'short_answer: ask for two or three sentences about the student’s own life that need the language of the class.',
-    'Every answer you mark as right must be fully correct standard British English, and every other option clearly wrong. Check comparatives, tenses and prepositions before you answer.',
+    'Every answer you mark as right must be fully correct standard British English, and every other option clearly wrong. Check comparatives, tenses and prepositions before you answer. No sentence may contradict itself.',
     'Use British English. Leave options and answer as null where they do not apply. Return JSON only.',
   ].join('\n'),
   jsonSchema: {

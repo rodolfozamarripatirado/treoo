@@ -313,10 +313,8 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
 
   /** Treoo's own checked questions about a topic, which need no AI. Never one the student has had before. */
   const ownQuestions = async (c: Ctx, focus: { topic: string; level: string | null }): Promise<GeneratedRow[]> => {
-    // They are written for B1.
-    if (focus.level && !/^B/i.test(focus.level)) return [];
-    const base = { position: 0, cefr: 'B1', modelAnswer: null };
-    const rows = setsAbout(focus.topic).flatMap((set): GeneratedRow[] => [
+    const base = { position: 0, cefr: /^C/i.test(focus.level ?? '') ? 'C1' : 'B1', modelAnswer: null };
+    const rows = setsAbout(focus.topic, focus.level).flatMap((set): GeneratedRow[] => [
       ...set.choice.map((q, n): GeneratedRow => { const { options, correct } = placeAnswer(q, n); return { ...base, stage: 'b1_choice', type: 'single_choice', skill: set.skill, prompt: q[0], options, correctAnswer: correct, explanation: q[4] }; }),
       ...set.gaps.map(([prompt, why]): GeneratedRow => ({ ...base, stage: 'b1_gaps', type: 'gap_fill', skill: set.skill, prompt, options: null, correctAnswer: gapAnswers(prompt), explanation: why })),
     ]);
