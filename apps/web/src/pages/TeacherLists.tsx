@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, fmtDate } from '../api';
 import { Treo, TreoSays } from '../components/Treo';
 import { AiPill, ErrorNote, Loading } from '../components/ui';
-import { useLoad, useMyGroups } from '../session';
+import { lastGroup, useLoad, useMyGroups } from '../session';
 import type { Dash } from './Today';
 
 interface Waiting { id: string; studentId: string; studentName: string; groupName: string; prompt: string; type: string; answer: unknown; points: number; createdAt: string }
@@ -80,8 +80,8 @@ interface StudentRow { id: string; displayName: string; present: number; late: n
 export function StudentList() {
   const groups = useMyGroups();
   const dash = useLoad(() => api<Dash>('/dashboard'), []);
-  const [picked, setPicked] = useState('');
-  const groupId = picked || groups.data?.[0]?.id || '';
+  const [picked, setPicked] = useState(lastGroup.get);
+  const groupId = (groups.data?.find((g) => g.id === picked) ?? groups.data?.[0])?.id ?? '';
   const list = useLoad(() => (groupId ? api<{ students: StudentRow[] }>(`/progress/group?groupId=${groupId}`) : Promise.resolve({ students: [] })), [groupId]);
   const goals = useLoad(() => (groupId ? api<{ total: number; reached: Record<string, number> }>(`/outcomes/group/${groupId}`) : Promise.resolve(null)), [groupId]);
   const reasons = new Map((dash.data?.attention ?? []).map((a) => [a.id, a.reasons]));
@@ -91,7 +91,7 @@ export function StudentList() {
     <div className="phone">
       <h1>Students</h1>
       <ErrorNote msg={err} />
-      {(groups.data?.length ?? 0) > 1 && <label className="field">Group<select value={groupId} onChange={(e) => setPicked(e.target.value)}>{groups.data!.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
+      {(groups.data?.length ?? 0) > 1 && <label className="field">Group<select value={groupId} onChange={(e) => { setPicked(e.target.value); lastGroup.set(e.target.value); }}>{groups.data!.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
       {!err && (!groups.data || !list.data) ? <Loading /> : rows.length === 0 ? !err && <div className="empty"><p>{groups.data?.length ? 'No students in this group yet.' : 'You have no groups yet. Your academy administrator can assign you one.'}</p></div> : (
         <ul className="list">{rows.map((s) => {
           const came = s.present + s.late, all = came + s.absent;

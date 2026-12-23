@@ -47,9 +47,9 @@ function PlanForGroup({ studentId, name, g, many, onChange }: { studentId: strin
     const done = g.plan.items.filter((x) => x.doneOn).length;
     return (
       <section>
-        <h1>{done === g.plan.items.length ? `${name} is caught up` : `${done} of ${g.plan.items.length} done`}</h1>
+        <h1>{done === g.plan.items.length ? `${name} is caught up` : done ? `${done} of ${g.plan.items.length} done` : `${name} has the plan`}</h1>
         {many && <p className="muted">{g.groupName}</p>}
-        <p>{name} sees this plan on their start page.</p>
+        <p>It’s on {name}’s start page.</p>
         <ol className="catch-steps">{g.plan.items.map((x) => <li key={x.topicId} className={x.doneOn ? 'done' : ''}><span>{x.title}</span><small>{x.doneOn ? `Done ${short(x.doneOn)}` : `By ${short(x.dueOn)}`}</small></li>)}</ol>
         <ErrorNote msg={err} />
         <div className="stack">

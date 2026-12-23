@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type Material } from '../api';
 import { ErrorNote, Loading, useToast } from '../components/ui';
-import { useLoad } from '../session';
+import { useLoad, useMobile } from '../session';
 
 type AiStatus = { mode: 'manual' | 'mock' | 'ollama' | 'openrouter' | 'api'; available: boolean; detail: string };
 
@@ -22,6 +22,7 @@ export function Capture() {
   const [params, setParams] = useSearchParams();
   const materialId = params.get('material');
   const nav = useNavigate();
+  const mobile = useMobile();
   const { toast, node } = useToast();
   const ai = useLoad(() => api<AiStatus>('/ai/status'), []);
   const [mode, setMode] = useState<'photo' | 'file' | 'text'>('photo');
@@ -91,12 +92,12 @@ export function Capture() {
 
   return (
     <>
-      <Link className="back" to="/prepare">Back to Prepare</Link>
-      <div className="page-head"><div><h1>{m ? m.title : 'Start from material'}</h1><p className="muted">{m ? 'Check the text, then let Treoo propose a lesson — or build it yourself.' : 'A photo of a worksheet or page, a PDF, Word or Markdown file, or text you paste.'}</p></div>
+      <Link className="back" to="/prepare">Back to lessons</Link>
+      <div className="page-head"><div><h1>{m ? m.title : 'Start from a worksheet'}</h1><p className="muted">{m ? 'Check the text, then turn it into a class.' : 'A photo of a worksheet or page, a PDF, Word or Markdown file, or text you paste.'}</p></div>
         {m && <span className="pane-toggle"><button className="btn quiet" onClick={() => setShowText(!showText)}>{showText ? 'Show original' : 'Back to text'}</button></span>}
       </div>
       {ai.data && !aiReady && <div className="notice warn"><p>{ai.data.detail} You can still review the text and build the lesson manually.</p></div>}
-      {ai.data?.mode === 'mock' && <div className="notice info"><p>This demo uses <strong>simulated AI</strong>: extraction and proposals are placeholders, not real model output.</p></div>}
+      {ai.data?.mode === 'mock' && <div className="notice info"><p>The AI is <strong>simulated</strong> here, so what it writes is only an example.</p></div>}
       <ErrorNote msg={error} />
 
       {!m ? (
@@ -153,26 +154,28 @@ export function Capture() {
               )}
               {m.extractionStatus === 'failed' && <div className="notice warn"><p>The text of this file could not be read automatically (for example, a scanned PDF). Upload a photo of the page or type the text below.</p></div>}
               <label className="field"><span className="sr-only">Extracted text</span>
-                <textarea rows={14} value={review} onChange={(e) => setReview(e.target.value)} placeholder="The text of the material appears here. Correct anything that is wrong before continuing." />
+                <textarea rows={mobile ? 8 : 14} value={review} onChange={(e) => setReview(e.target.value)} placeholder="The text of the material appears here. Correct anything that is wrong before continuing." />
               </label>
               <div className="row"><button className="btn quiet" disabled={!!busy || review === (m.extractedText ?? '')} onClick={() => run('Saving', async () => { await saveReview(); toast('Text saved'); })}>Save text</button></div>
             </div>
 
             <div className="sheet stack">
-              <h2 style={{ margin: 0 }}>Turn it into a lesson</h2>
-              <div className="grid-2">
-                <label className="field">Level<input value={plan.level} onChange={(e) => setPlan({ ...plan, level: e.target.value })} placeholder="e.g. B1+" /></label>
-                <label className="field">Topic<input value={plan.topic} onChange={(e) => setPlan({ ...plan, topic: e.target.value })} placeholder="From the material" /></label>
-                <label className="field">Class length (minutes)<input type="number" min={5} max={600} value={plan.totalMinutes} onChange={(e) => setPlan({ ...plan, totalMinutes: e.target.value })} /></label>
-              </div>
-              <label className="field">What do you want for this class? <span className="hint">Explain it in your own words: methodology, group profile, what to practise, what to avoid, anything the AI should keep in mind.</span>
-                <textarea rows={3} value={plan.preferences} onChange={(e) => setPlan({ ...plan, preferences: e.target.value })} placeholder="e.g. Lots of speaking, teenagers, they struggle with the difference between the two tenses…" />
+              <h2 style={{ margin: 0 }}>Turn it into a class</h2>
+              <label className="field">What do you want for this class? <span className="hint">In your own words. You can leave it empty.</span>
+                <textarea rows={3} value={plan.preferences} onChange={(e) => setPlan({ ...plan, preferences: e.target.value })} placeholder="e.g. Lots of speaking. They are teenagers and mix up the two tenses." />
               </label>
+              <details open={!mobile || undefined}><summary>Level, topic and length</summary>
+                <div className="grid-2">
+                  <label className="field">Level<input value={plan.level} onChange={(e) => setPlan({ ...plan, level: e.target.value })} placeholder="e.g. B1+" /></label>
+                  <label className="field">Topic<input value={plan.topic} onChange={(e) => setPlan({ ...plan, topic: e.target.value })} placeholder="From the material" /></label>
+                  <label className="field">Class length (minutes)<input type="number" min={5} max={600} value={plan.totalMinutes} onChange={(e) => setPlan({ ...plan, totalMinutes: e.target.value })} /></label>
+                </div>
+              </details>
               <div className="row">
-                <button className="btn primary" onClick={generate} disabled={!!busy || !aiReady}>{busy === 'Writing a proposal' ? 'Writing a proposal…' : 'Propose a lesson with AI'}</button>
-                <button className="btn" onClick={manual} disabled={!!busy}>Build it myself</button>
+                <button className="btn primary" onClick={generate} disabled={!!busy || !aiReady}>{busy === 'Writing a proposal' ? 'Making your class…' : 'Make the class for me'}</button>
+                <button className="btn" onClick={manual} disabled={!!busy}>Write it myself</button>
               </div>
-              <p className="muted small">The proposal opens in the editor unsaved. It includes a teacher guide with how to run the class, board plan, questions, likely difficulties and homework. You decide what to keep.</p>
+              <p className="muted small">You check it and change it before it is saved.</p>
             </div>
           </section>
         </div>

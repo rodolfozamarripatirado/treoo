@@ -45,6 +45,12 @@ export function useMyGroups() {
   return useLoad(async () => (await api<Group[]>('/groups')).filter((g) => me?.active?.role !== 'teacher' || g.teacherId === me.user.id), [me?.active?.role, me?.user.id]);
 }
 
+/** The group a teacher worked with last on this phone, so the next page opens on the same one. */
+export const lastGroup = {
+  get: () => { try { return sessionStorage.getItem('treoo-group') ?? ''; } catch { return ''; } },
+  set: (id: string) => { try { sessionStorage.setItem('treoo-group', id); } catch { /* storage may be blocked */ } },
+};
+
 const PHONE = '(max-width: 860px)';
 /** True while the phone layout applies (same breakpoint as styles.css). */
 export function useMobile() {
