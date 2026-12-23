@@ -61,8 +61,11 @@ describe('daily practice', () => {
   it('starts with one call about the latest class, without written answers, and is the same set all day', async () => {
     expect(await home(sam)).toMatchObject({ status: 'new', mistakes: 0, topic: 'Present Perfect' });
     // Two taps at once still make one set.
-    const [a, b] = await Promise.all([daily(sam), daily(sam)]);
-    expect(b.id).toBe(a.id);
+    const [one, two] = await Promise.all([daily(sam), daily(sam)]);
+    expect(two.id).toBe(one.id);
+    // Either of them may be answered before the last questions are written.
+    const a = await daily(sam);
+    expect(a.id).toBe(one.id);
     expect(a).toMatchObject({ topic: 'Present Perfect', status: 'active', total: 8, answered: 0, daily: null });
     expect(a.items).toHaveLength(8);
     expect(new Set(a.items.map((i) => i.type))).toEqual(new Set(['single_choice', 'gap_fill']));
