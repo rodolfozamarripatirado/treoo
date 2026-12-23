@@ -150,7 +150,7 @@ export const practiceRoutes: FastifyPluginAsync = async (app) => {
       const res = await ai.generatePractice({
         topic: people.hide(o.topic), stage: stage.key, cefr: stage.cefr, type: stage.type,
         // A few spare ones, because some will be repeated, have a wrong answer or lack the base word.
-        count: o.want - got + (stage.type === 'gap_fill' && o.want - got > 5 ? 4 : 2), difficulty: stage.difficulty, offset: o.have + got,
+        count: o.want - got + (stage.type === 'gap_fill' && (attempts > 0 || o.want - got > 5) ? 4 : 2), difficulty: stage.difficulty, offset: o.have + got,
       });
       const batch = res.items.flatMap((raw) => toGenerated(raw, stage, 0, o.topic) ?? []).filter((i) => !seen.has(keyOf(i)));
       const good = await keepCorrect(ai, batch, (i) => (

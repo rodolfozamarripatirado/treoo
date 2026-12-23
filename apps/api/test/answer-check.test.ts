@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { alsoRight, hasBadComparative, hasClue, keepCorrect, showAllWords } from '../src/ai/answer-check.js';
 import { createMockAdapter, type AiAdapter } from '../src/ai/adapter.js';
+import { AiUnavailableError } from '../src/ai/errors.js';
 import { createFailoverAdapter } from '../src/ai/failover.js';
 import { HomeworkSchema, type HomeworkItem } from '../src/ai/homework.js';
 import { MOCK_B2_GAPS } from '../src/ai/adapter.js';
@@ -9,7 +10,7 @@ import { closeByWords, othersGotIt } from '../src/ai/teacher-tasks.js';
 import { loadEnv } from '../src/env.js';
 
 /** An AI whose second look gives these answers, by question number. */
-const checker = (right: number[][]): AiAdapter => ({ ...createMockAdapter(), runTask: async (t) => ({ origin: 'api', result: t.schema.parse({ checks: right.map((r, id) => ({ id, right: r })) }) }) });
+const checker = (right: number[][]): AiAdapter => ({ ...createMockAdapter(), runTask: async (t) => ({ origin: 'api', result: t.name === 'answer_check' ? t.schema.parse({ checks: right.map((r, id) => ({ id, right: r })) }) : t.mock() }) });
 const check = (ai: AiAdapter, items: HomeworkItem[]) => keepCorrect(ai, items, (x) => (x.type === 'short_answer' ? null : x), (x, prompt) => ({ ...x, prompt }));
 const choice = (prompt: string, options: string[], answer: number): HomeworkItem => ({ type: 'single_choice', prompt, options, answer });
 const gap = (prompt: string): HomeworkItem => ({ type: 'gap_fill', prompt });
@@ -31,6 +32,27 @@ describe('second look at the answers', () => {
     expect(await check(checker([[1], [0, 1], [0]]), items)).toEqual([gap('Today is {{warmer}} than yesterday.')]);
     for (const t of ['more warm', 'It is more big than mine.', 'more easier', 'more hotter']) expect(hasBadComparative(t), t).toBe(true);
     for (const t of ['more warm water', 'warmer', 'more interesting', 'more water', 'more careful than you', 'We need more fast trains']) expect(hasBadComparative(t), t).toBe(false);
+  });
+});
+
+describe('texts that contradict themselves', () => {
+  it('drops them, reading the finished text without the clue, and only when it has two parts', async () => {
+    const asked: string[] = [];
+    const reader = (answer: () => unknown): AiAdapter => ({ ...createMockAdapter(), runTask: async (t) => {
+      if (t.name !== 'coherence_check') return { origin: 'api', result: t.mock() };
+      asked.push(t.prompt);
+      return { origin: 'api', result: t.schema.parse(answer()) };
+    } });
+    const bad = gap('He {{has worked|\u2019s worked}} at the hospital for decades, and he retired last summer. (work)');
+    const items = [gap('She {{went}} to Paris. (go)'), choice('Tea is ___ than ice.', ['hotter', 'hoter'], 0), bad, gap('I {{have never eaten}} sushi, but I would like to try it. (never + eat)')];
+    expect(await check(reader(() => ({ texts: [{ id: 0, parts: 'still works; stopped', clash: true }, { id: 1, clash: false }, { id: 9, clash: true }] })), items)).toEqual([items[0], items[1], items[3]]);
+    expect(asked[0]).toContain('"text":"He has worked at the hospital for decades, and he retired last summer."');
+    expect(asked[0]).not.toContain('She went to Paris');
+    // Questions with options never wait for this, and without an answer the exercises stay.
+    asked.length = 0;
+    expect(await check(reader(() => ({})), [items[1]!])).toEqual([items[1]]);
+    expect(asked).toEqual([]);
+    expect(await check(reader(() => { throw new AiUnavailableError('down'); }), items)).toEqual(items);
   });
 });
 

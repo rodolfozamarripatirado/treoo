@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AiAdapter } from './adapter.js';
+import { contradictions } from './coherence.js';
 import type { AiTask } from './teacher-tasks.js';
 
 /**
@@ -133,9 +134,11 @@ export async function keepCorrect<T>(ai: AiAdapter, items: T[], read: (item: T) 
     return { item, x, ids: gaps.map((answers, g) => { let k = 0; return add({ text: x.prompt.replace(GAP, () => { const i = k++; return i === g ? '_____' : gaps[i]![0] ?? ''; }), options: answers, claimed: answers.map((_, i) => i) }); }) };
   });
   if (!questions.length) return items;
-  const { checks } = (await ai.runTask(checkTask(questions, source))).result;
+  // The meaning of gap texts is read apart and at the same time, so nobody waits longer. The clue in brackets is not part of the text.
+  const texts = plans.map(({ x }) => (x?.type === 'gap_fill' ? x.prompt.replace(GAP, (_, a: string) => a.split('|')[0]!.trim()).replace(/\s*\([^()]*\)\s*$/, '') : ''));
+  const [{ result: { checks } }, clashes] = await Promise.all([ai.runTask(checkTask(questions, source)), contradictions(ai, texts)]);
   const right = new Map(checks.map((c) => [c.id, new Set(c.right)]));
-  return plans.flatMap(({ item, x, ids }): T[] => {
+  return plans.flatMap(({ item, x, ids }, n): T[] => {
     if (!x) return [item];
     if (x.type === 'single_choice') {
       const r = right.get(ids[0]!);
@@ -144,7 +147,7 @@ export async function keepCorrect<T>(ai: AiAdapter, items: T[], read: (item: T) 
     if (x.type === 'true_false') { const r = right.get(ids[0]!); return r?.size === 1 && r.has(x.answer ? 0 : 1) ? [item] : []; }
     if (x.type === 'short_answer') return right.get(ids[0]!)?.has(0) && !hasBadComparative(x.modelAnswer) ? [item] : [];
     const kept = ids.map((id) => { const q = questions[id]!; return q.options.filter((o, i) => right.get(id)?.has(i) && !hasBadComparative(o) && !hasBadComparative(q.text.replace('_____', o))); });
-    if (!kept.length || kept.some((k) => !k.length)) return [];
+    if (!kept.length || kept.some((k) => !k.length) || clashes.has(n)) return [];
     let k = 0;
     return [withPrompt(item, showAllWords(x.prompt.replace(GAP, () => `{{${kept[k++]!.join('|')}}}`)))];
   });

@@ -275,9 +275,15 @@ describe('student AI practice', () => {
   it('writes full sets when some gaps come without their base word', async () => {
     const mock = createMockAdapter();
     let calls = 0;
-    const careless: AiAdapter = { ...mock, generatePractice: async (r) => {
+    // One text of every batch also contradicts itself.
+    const odd = 'He {{has worked}} here for decades, and he retired last year. (work)';
+    const careless: AiAdapter = { ...mock, runTask: async (t) => {
+      const r = await mock.runTask(t);
+      if (t.name === 'coherence_check') { const sent = JSON.parse(t.prompt.split('\n').find((l) => l.startsWith('[{"id"'))!) as { text: string }[]; (r.result as { texts: { clash: boolean }[] }).texts.forEach((x, i) => { x.clash = sent[i]!.text.includes('retired'); }); }
+      return r;
+    }, generatePractice: async (r) => {
       const made = await mock.generatePractice(r);
-      if (r.type === 'gap_fill') { calls++; made.items.slice(0, 3).forEach((i, n) => { i.prompt = `She {{went}} to town ${n} last summer.`; }); }
+      if (r.type === 'gap_fill') { calls++; made.items.slice(0, 3).forEach((i, n) => { i.prompt = `She {{went}} to town ${n} last summer.`; }); if (made.items[3]) made.items[3].prompt = odd; }
       return made;
     } };
     const live = await buildApp({ env, db, ai: careless });
@@ -286,6 +292,7 @@ describe('student AI practice', () => {
     const items = await db.select().from(practiceItem).where(eq(practiceItem.sessionId, id));
     expect(items).toHaveLength(100);
     expect(items.some((i) => i.prompt.startsWith('She {{went}} to town'))).toBe(false);
+    expect(items.some((i) => i.prompt === odd)).toBe(false);
     expect(calls).toBe(2);
     await live.close();
   });
