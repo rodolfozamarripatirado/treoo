@@ -4,9 +4,11 @@ import { api, type Lesson } from '../api';
 import { TreoSays } from '../components/Treo';
 import { Roll, countHere, rollRecords, startRoll, type Att, type RollStudent } from '../components/Roll';
 import { ErrorNote, Loading } from '../components/ui';
+import { clock, useLeft } from '../components/Countdown';
+import { useTeacherLive } from '../components/useLive';
 import { useLoad } from '../session';
 
-export interface ClassInfo { id: string; status: string; topic: string | null; group: { id: string; name: string }; lesson: Lesson | null; sharedNotes: string | null; privateNotes: string | null; shareBoard: number; shareMaterial: number; publishedAt: string | null; roster: RollStudent[] }
+export interface ClassInfo { id: string; status: string; topic: string | null; group: { id: string; name: string }; lesson: Lesson | null; sharedNotes: string | null; privateNotes: string | null; shareBoard: number; hasBoard: boolean; shareMaterial: number; publishedAt: string | null; roster: RollStudent[] }
 
 /** Where the teacher is in the class. Kept on the phone so a locked screen or a call loses nothing. */
 interface Place { step: number; since: number }
@@ -62,6 +64,7 @@ export function Teach() {
         <footer>
           <ErrorNote msg={err} />
           {!acts.length && <p className="muted">This class has no plan. You can still take attendance and write how it went.</p>}
+          {!acts.length && <Link className="btn wide" to={`/classes/${id}/tools`}>Class tools</Link>}
           <button className="btn primary wide" disabled={busy} onClick={begin}>{busy ? 'Saving…' : `${countHere(roll)} here${open ? `, ${open} not marked` : ''}. ${acts.length ? 'Start class' : 'Continue'}`}</button>
         </footer>
       </main>
@@ -85,7 +88,10 @@ export function Teach() {
       <footer>
         <div className="teach-bar">
           {left != null && <span className={left < 0 ? 'over' : ''}><b>{Math.abs(left)}</b> min {left < 0 ? 'over' : 'left'}</span>}
+        </div>
+        <div className="teach-two">
           {here.length > 1 && <button className="btn" onClick={pick}>Pick a student</button>}
+          <ToolsLink id={id} />
         </div>
         {next ? <button className="btn primary wide" onClick={() => go(step + 1)}>Next: {next.kind ?? next.title ?? 'activity'}</button>
           : <button className="btn primary wide" onClick={() => nav(`/classes/${id}/close`)}>Finish class</button>}
@@ -93,4 +99,11 @@ export function Teach() {
       </footer>
     </main>
   );
+}
+
+/** The way to the board, the timer and the pairs. While a timer runs, it shows the time left. */
+function ToolsLink({ id }: { id: string }) {
+  const timer = useTeacherLive(id, 5000).data?.timer ?? null;
+  const left = useLeft(timer);
+  return <Link className={`btn ${timer ? 'timing' : ''}`} to={`/classes/${id}/tools${timer ? '?tool=timer' : ''}`}>{timer ? (left ? `Timer ${clock(left)}` : 'Time’s up') : 'Class tools'}</Link>;
 }

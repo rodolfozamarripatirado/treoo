@@ -5,6 +5,7 @@ import { CatchUp } from '../components/CatchUp';
 import { CheckIn } from '../components/CheckIn';
 import { Treo } from '../components/Treo';
 import { ErrorNote, Loading } from '../components/ui';
+import { useStudentLive } from '../components/useLive';
 import { useLoad, useSession } from '../session';
 import practise from '../art/student-practise.svg';
 import tasks from '../art/student-tasks.svg';
@@ -51,6 +52,7 @@ export function StudentHome() {
           : data.daily.status === 'done' ? <AskToPractise name={first} /> : <DailyPractice name={first} d={data.daily} arrived={!!c?.checkIn && !c.attendance} />}
       </section>
       <div className="under">
+        <LiveNow />
         {/* Right after "I'm here", the student needs to see that it worked before anything else. */}
         {!arriving && (pending && !canArrive && !c?.checkIn && !c?.attendance && !isSkipped(pending.sessionId)
           ? <div className="next"><span><b>How was your class?</b><span>With {pending.teacherName.split(' ')[0]}, {fmtDate(pending.scheduledOn)}</span></span><Link className="go-s" to={`/me/opinion/${pending.sessionId}`}>Tell us</Link></div>
@@ -108,4 +110,10 @@ function NextClass({ c, today, onArrive }: { c: Home['class']; today: string; on
   const tomorrow = new Date(`${today}T12:00:00Z`); tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   const day = c.scheduledOn === today ? 'Today' : c.scheduledOn === tomorrow.toISOString().slice(0, 10) ? 'Tomorrow' : fmtDate(c.scheduledOn);
   return <div className="next"><span><b>{day}{c.startTime ? ` at ${c.startTime}` : ''}</b><span>{place}</span></span>{onArrive && <button className="go-s" onClick={onArrive}>I’m here</button>}</div>;
+}
+
+/** Only there while the teacher shows something: the board, a timer or pairs. */
+function LiveNow() {
+  const { data } = useStudentLive(8000);
+  return data ? <div className="next live-now"><span><b>Your class is live</b><span>See what your teacher is showing</span></span><Link className="go-s" to="/me/live">Open</Link></div> : null;
 }

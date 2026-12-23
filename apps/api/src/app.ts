@@ -20,6 +20,7 @@ import { tryRoutes } from './routes/try.js';
 import { peopleRoutes } from './routes/people.js';
 import { groupRoutes } from './routes/groups.js';
 import { libraryRoutes } from './routes/library.js';
+import { livePortalRoutes, liveRoutes } from './routes/live.js';
 import { materialRoutes } from './routes/materials.js';
 import { lessonRoutes } from './routes/lessons.js';
 import { aiRoutes } from './routes/ai.js';
@@ -140,6 +141,8 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   await app.register(aiRoutes, { prefix: '/api/ai' });
   await app.register(assistantRoutes, { prefix: '/api/assistant' });
   await app.register(sessionRoutes, { prefix: '/api/sessions' });
+  await app.register(liveRoutes, { prefix: '/api/live' });
+  await app.register(livePortalRoutes, { prefix: '/api/portal/live' });
   await app.register(exerciseRoutes, { prefix: '/api' });
   await app.register(portalRoutes, { prefix: '/api/portal' });
   await app.register(studentHomeRoutes, { prefix: '/api/portal' });

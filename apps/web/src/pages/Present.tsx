@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type Lesson } from '../api';
+import { boardPng } from '../components/Board';
+import type { TeacherLive } from '../components/useLive';
+import { ClassScreen } from './ClassTools';
 import { Dialog, ErrorNote, Loading, RouteBar } from '../components/ui';
 import { useLoad } from '../session';
 
@@ -29,7 +32,7 @@ export function Present() {
   const [finish, setFinish] = useState(false);
   const [notes, setNotes] = useState({ sharedNotes: '', privateNotes: '', shareBoard: true });
   const [err, setErr] = useState<string | null>(null);
-  const [tool, setTool] = useState<null | 'pick' | 'teams' | 'roll'>(null);
+  const [tool, setTool] = useState<null | 'pick' | 'teams' | 'roll' | 'live'>(null);
   const [roll, setRoll] = useState<Record<string, Att>>({});
   const [picked, setPicked] = useState<string | null>(null);
   const [usedPicks, setUsedPicks] = useState<string[]>([]);
@@ -96,7 +99,7 @@ export function Present() {
   const go = useCallback((d: number) => setI((x) => Math.min(Math.max(0, x + d), Math.max(0, acts.length - 1))), [acts.length]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (finish || (e.target as HTMLElement).closest('input,textarea,select')) return;
+      if (finish || tool === 'live' || (e.target as HTMLElement).closest('input,textarea,select')) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown') go(1);
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(-1);
       else if (e.key === ' ') { e.preventDefault(); setRunning((r) => !r); }
@@ -104,7 +107,7 @@ export function Present() {
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [go, finish]);
+  }, [go, finish, tool]);
 
   const point = (e: React.PointerEvent) => { const r = canvas.current!.getBoundingClientRect(); return { x: (e.clientX - r.left) * devicePixelRatio, y: (e.clientY - r.top) * devicePixelRatio }; };
   const down = (e: React.PointerEvent) => { if (!drawing) return; canvas.current!.setPointerCapture(e.pointerId); last.current = point(e); };
@@ -130,7 +133,10 @@ export function Present() {
         const o = out.getContext('2d')!; o.fillStyle = '#11172b'; o.fillRect(0, 0, out.width, out.height); o.drawImage(c, 0, 0);
         board = out.toDataURL('image/png');
       }
-      await api(`/sessions/${id}/deliver`, { body: { ...notes, board, shareBoard: drawn && notes.shareBoard } });
+      // Without a drawing here, the board the students saw on their phones is the one to keep.
+      const shown = board ? [] : (await api<TeacherLive>(`/live/${id}`)).board.items ?? [];
+      if (shown.length) board = await boardPng(shown);
+      await api(`/sessions/${id}/deliver`, { body: { ...notes, board, shareBoard: shown.length > 0 || (drawn && notes.shareBoard) } });
       if (document.fullscreenElement) await document.exitFullscreen();
       nav(`/classes/${id}`);
     } catch (e) { setErr((e as Error).message); }
@@ -162,6 +168,7 @@ export function Present() {
               <div className="row"><button className="btn on" onClick={pick}>{picked ? 'Pick again' : 'Pick a student'}</button><button className="btn" onClick={() => setTool(null)}>Close</button></div>
               <span className="small" style={{ opacity: .7 }}>Nobody is picked twice until everyone has had a turn. {inClass.length} in class.</span>
             </div>}
+            {tool === 'live' && id && <ClassScreen id={id} onClose={() => setTool(null)} />}
             {tool === 'teams' && <div className="stack" style={{ justifyItems: 'center', width: '100%' }}>
               <div className="row">{[2, 3, 4].map((n) => <button key={n} className={`btn ${teamSize === n && teams.length ? 'on' : ''}`} onClick={() => makeTeams(n)}>{n === 2 ? 'Pairs' : `Groups of ${n}`}</button>)}<button className="btn" onClick={() => setTool(null)}>Close</button></div>
               <div className="teams">{teams.map((t, i) => <div key={i} className="team"><h3>{teamSize === 2 ? 'Pair' : 'Group'} {i + 1}</h3>{t.map((nm) => <div key={nm}>{nm}</div>)}</div>)}</div>
@@ -202,6 +209,7 @@ export function Present() {
           <button className="btn" onClick={() => setTool(tool === 'roll' ? null : 'roll')}>Register</button>
           <button className="btn" onClick={() => { setTool(tool === 'pick' ? null : 'pick'); }}>Pick</button>
           <button className="btn" onClick={() => { setTool(tool === 'teams' ? null : 'teams'); if (!teams.length) makeTeams(2); }}>Groups</button>
+          <button className="btn" onClick={() => setTool(tool === 'live' ? null : 'live')}>Class board</button>
           <button className="btn" onClick={fullscreen}>Full screen</button>
           <button className="btn on" onClick={() => setFinish(true)}>Finish class</button>
         </div>

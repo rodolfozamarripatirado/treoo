@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import './styles.css';
 import './student.css';
 import './admin.css';
+import './live.css';
 import { Shell } from './components/Shell';
 import { Loading } from './components/ui';
 import { SessionProvider, useSession } from './session';
@@ -38,6 +39,8 @@ import { Practice } from './pages/Practice';
 import { Plan } from './pages/Plan';
 import { CloseClass } from './pages/CloseClass';
 import { MyFeedback } from './pages/MyFeedback';
+import { ClassTools } from './pages/ClassTools';
+import { StudentLive } from './pages/StudentLive';
 import { Teach } from './pages/Teach';
 import { MarkList, StudentList } from './pages/TeacherLists';
 import { AdminHome } from './pages/admin/AdminHome';
@@ -64,6 +67,7 @@ function App() {
       <Route path="/login" element={<Navigate to="/" replace />} />
       <Route path="/classes/:id/present" element={<Present />} />
       <Route path="/classes/:id/teach" element={<Teach />} />
+      <Route path="/classes/:id/tools" element={<ClassTools />} />
       <Route path="/lessons/:id/print" element={<LessonPrint />} />
       <Route element={<Shell />}>
         <Route path="/" element={<Home />} />
@@ -105,6 +109,7 @@ function App() {
         <Route path="/people" element={<People />} />
         <Route path="/progress" element={<Progress />} />
         <Route path="/me" element={<StudentHome />} />
+        <Route path="/me/live" element={<StudentLive />} />
         <Route path="/me/opinion/:id" element={<StudentOpinion />} />
         <Route path="/me/classes" element={<MyClasses />} />
         <Route path="/me/classes/:id" element={<MyClass />} />
